@@ -35,7 +35,8 @@ nirs4all_role_steps <- function(pipeline) {
 #' as a version 8 envelope.
 #' @param recipe A recipe list, or JSON/YAML text or file (see
 #'   [nirs4all_load_pipeline()]).
-#' @param X Numeric samples-by-features matrix.
+#' @param X Numeric samples-by-features matrix. Missing values are passed to
+#'   n4m, whose role steps determine whether they are supported.
 #' @param y Responses (a numeric vector, or a matrix with one row per sample)
 #'   for a final regressor, or class labels for a final classifier. Their
 #'   length must equal `nrow(X)`: nothing is recycled.
@@ -60,7 +61,7 @@ nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list()) {
       stop("Unsupported role fit input: ", paste(unknown, collapse = ", "), call. = FALSE)
   }
   fitted <- do.call(n4m::n4m_estimator_fit,
-                    c(list(object = pipeline, X = nirs4all_matrix(X), y = y), fit_inputs))
+                    c(list(object = pipeline, X = nirs4all_matrix(X, allow_missing = TRUE), y = y), fit_inputs))
   nirs4all_role_fitted(definition, fitted)
 }
 

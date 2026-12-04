@@ -285,10 +285,14 @@ nirs4all_pipeline <- function(steps = list(), learner = nirs4all_pls(),
                  augmentations = augmentations), class = "nirs4all_pipeline")
 }
 
-nirs4all_matrix <- function(X, n_features = NULL) {
+nirs4all_matrix <- function(X, n_features = NULL, allow_missing = FALSE) {
   if (!is.matrix(X) || !is.numeric(X) || length(dim(X)) != 2L ||
-      nrow(X) < 1L || ncol(X) < 1L || anyNA(X) || any(!is.finite(X)))
-    stop("X must be a non-empty finite numeric matrix", call. = FALSE)
+      nrow(X) < 1L || ncol(X) < 1L || any(is.infinite(X)) ||
+      (!allow_missing && anyNA(X))) {
+    expected <- if (allow_missing) "non-empty numeric matrix without infinities" else
+      "non-empty finite numeric matrix"
+    stop("X must be a ", expected, call. = FALSE)
+  }
   if (!is.null(n_features) && ncol(X) != n_features)
     stop(sprintf("X has %d features; expected %d", ncol(X), n_features), call. = FALSE)
   storage.mode(X) <- "double"
@@ -584,11 +588,12 @@ nirs4all_retrain <- function(object, X, y = NULL, fit_inputs = list()) {
   if (!inherits(object, "nirs4all_fitted"))
     stop("object must be a fitted nirs4all pipeline", call. = FALSE)
   input <- if (inherits(X, "nirs4all_dataset")) X$X else X
-  input <- nirs4all_matrix(input, object$n_features)
+  role_pipeline <- identical(object$preprocessing_owner, "n4m_roles")
+  input <- nirs4all_matrix(input, object$n_features, allow_missing = role_pipeline)
   if (!is.null(object$feature_names) &&
       !identical(colnames(input), object$feature_names))
     stop("X feature names or order differ from training", call. = FALSE)
-  if (identical(object$preprocessing_owner, "n4m_roles"))
+  if (role_pipeline)
     return(nirs4all_fit_role_recipe(object$recipe, input,
       if (is.null(y) && inherits(X, "nirs4all_dataset")) X$y else y, fit_inputs = fit_inputs))
   if (!is.list(fit_inputs) || length(fit_inputs))
@@ -609,7 +614,7 @@ nirs4all_predict <- function(object, X) {
   if (inherits(X, "nirs4all_dataset")) X <- X$X
   # n4m checks the width and column names of a role pipeline.
   if (identical(object$preprocessing_owner, "n4m_roles"))
-    return(nirs4all_role_predict(object, nirs4all_matrix(X)))
+    return(nirs4all_role_predict(object, nirs4all_matrix(X, allow_missing = TRUE)))
   X <- nirs4all_matrix(X, object$n_features)
   out <- object$learner$predict(object$state, nirs4all_learner_input(object, X))
   if (identical(object$task, "classification")) {
@@ -666,7 +671,7 @@ nirs4all_preprocess <- function(object, X) {
   if (inherits(X, "nirs4all_dataset")) X <- X$X
   if (identical(object$preprocessing_owner, "n4m_roles")) {
     # n4m checks the width and column names of a role pipeline.
-    X <- nirs4all_matrix(X)
+    X <- nirs4all_matrix(X, allow_missing = TRUE)
     out <- n4m::n4m_estimator_transform(object$role_pipeline, X)
     rownames(out) <- rownames(X)
     return(out)
