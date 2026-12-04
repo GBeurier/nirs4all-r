@@ -607,13 +607,7 @@ nirs4all_predict <- function(object, X) {
   if (identical(object$preprocessing_owner, "n4m_roles"))
     return(nirs4all_role_predict(object, nirs4all_matrix(X)))
   X <- nirs4all_matrix(X, object$n_features)
-  if (!is.null(object$feature_names) && !identical(colnames(X), object$feature_names))
-    stop("X feature names or order differ from training", call. = FALSE)
-  transformed <- if (identical(object$preprocessing_owner, "embedded_methods"))
-    X else if (identical(object$preprocessing_owner, "native_n4mp"))
-      nirs4all_n4mp_transform(object$native_preprocessing, X) else
-        nirs4all_transform(X, object$steps, object$step_states)
-  out <- object$learner$predict(object$state, transformed)
+  out <- object$learner$predict(object$state, nirs4all_learner_input(object, X))
   if (identical(object$task, "classification")) {
     if (!is.factor(out) || length(out) != nrow(X) || anyNA(out) ||
         !identical(levels(out), object$classes))
@@ -623,6 +617,60 @@ nirs4all_predict <- function(object, X) {
   if (!is.numeric(out) || length(out) != nrow(X) || anyNA(out) || any(!is.finite(out)))
     stop("controller returned invalid predictions", call. = FALSE)
   as.numeric(out)
+}
+
+# The matrix the learner of a fitted (non-role) pipeline receives for `X`, a
+# matrix already checked against the fitted width. Embedded preprocessing runs
+# inside the native model, which therefore receives `X` itself.
+nirs4all_learner_input <- function(object, X) {
+  if (!is.null(object$feature_names) && !identical(colnames(X), object$feature_names))
+    stop("X feature names or order differ from training", call. = FALSE)
+  if (identical(object$preprocessing_owner, "embedded_methods")) X else
+    if (identical(object$preprocessing_owner, "native_n4mp"))
+      nirs4all_n4mp_transform(object$native_preprocessing, X) else
+        nirs4all_transform(X, object$steps, object$step_states)
+}
+
+#' Apply the fitted preprocessing of a pipeline
+#'
+#' Returns the samples-by-features matrix that the learner of a fitted pipeline
+#' receives when [nirs4all_predict()] is called on `X`: the fitted preprocessing
+#' and feature selection, without the learner. The owner of the fitted state
+#' computes it. An n4m role pipeline ([nirs4all_fit_role_recipe()] or an
+#' imported v8 envelope) runs n4m's role-pipeline transform: its transformers
+#' and selectors (sample filters act on training rows only). A pipeline from
+#' [nirs4all_fit()] or a trained-pipeline import replays its fitted step states
+#' (legacy steps or the native N4MP chain). Training-only augmentations are
+#' never applied.
+#'
+#' A pipeline whose preprocessing runs inside its native model (the embedded
+#' SNV, Savitzky-Golay and SIMPLS profile) exposes no preprocessing output and
+#' is refused, as is any object that is not a fitted local pipeline.
+#' @param object A fitted pipeline.
+#' @param X Numeric samples-by-features matrix or a [nirs4all_from_formats()]
+#'   dataset, with the training width and, when training had column names, the
+#'   same names in the same order.
+#' @return A numeric matrix with one row per row of `X`, in the same order and
+#'   with the same row names. Width-preserving legacy and N4MP steps keep the
+#'   input column names; legacy selectors keep the names of the selected
+#'   columns, and concatenated branches prefix them with the branch name. The
+#'   columns of an n4m role-pipeline output are positional (no names).
+#' @export
+nirs4all_preprocess <- function(object, X) {
+  if (!inherits(object, "nirs4all_fitted"))
+    stop("object must be a fitted nirs4all pipeline", call. = FALSE)
+  if (inherits(X, "nirs4all_dataset")) X <- X$X
+  if (identical(object$preprocessing_owner, "n4m_roles")) {
+    # n4m checks the width and column names of a role pipeline.
+    X <- nirs4all_matrix(X)
+    out <- n4m::n4m_estimator_transform(object$role_pipeline, X)
+    rownames(out) <- rownames(X)
+    return(out)
+  }
+  if (identical(object$preprocessing_owner, "embedded_methods"))
+    stop(paste("the preprocessing of this pipeline runs inside its native model,",
+               "which exposes no preprocessing output"), call. = FALSE)
+  nirs4all_learner_input(object, nirs4all_matrix(X, object$n_features))
 }
 
 #' Predict class probabilities from a fitted classifier

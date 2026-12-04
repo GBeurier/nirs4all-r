@@ -1,3 +1,13 @@
+# nirs4all (development version)
+
+- Add `nirs4all_preprocess(object, X)`, which returns the matrix the learner
+  of a fitted pipeline receives for `X`. It delegates to the owner of the
+  fitted state (n4m's role-pipeline transform, or the fitted legacy or native
+  N4MP step states) and refuses the embedded SNV → Savitzky-Golay → SIMPLS
+  profile, whose preprocessing output stays inside the native model. Additive:
+  existing fit, predict, export and import signatures and results are
+  unchanged.
+
 # nirs4all 0.8.0
 
 - Adopt the Methods `n4m` 1.5 series (required lower bound 1.5.0),
