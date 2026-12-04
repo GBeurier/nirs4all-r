@@ -41,14 +41,32 @@ nirs4all_role_steps <- function(pipeline) {
 #'   for a final regressor, or class labels for a final classifier. Their
 #'   length must equal `nrow(X)`: nothing is recycled.
 #' @param fit_inputs Named list of additional fit inputs accepted by the n4m
-#'   role binding, such as `blocks`, `feature_groups` or `X_target`. Supply
-#'   these values for each fit. The fitted envelope contains the model state.
+#'   role binding, such as `blocks`, `feature_groups`, `axis` or `X_target`.
+#'   Supply these values for each fit. The fitted envelope contains the model
+#'   state.
+#' @param axis_unit The unit label of `fit_inputs$axis` (for example `"nm"` or
+#'   `"cm-1"`), required with that input and refused without it. The fitted
+#'   pipeline is then checked with [nirs4all_spectral_axis()]: a step that took
+#'   the axis must publish the values it kept, equal to the declared axis, and
+#'   any unit it requires, and the unit of typed feature names, must equal
+#'   `axis_unit`. The result is stored as `spectral_axis` in the fitted
+#'   pipeline.
 #' @return A fitted pipeline.
 #' @export
-nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list()) {
+nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list(), axis_unit = NULL) {
   definition <- nirs4all_load_pipeline(recipe)
   pipeline <- n4m::n4m_role_pipeline(nirs4all_role_steps(definition$pipeline))
   if (!is.list(fit_inputs)) stop("fit_inputs must be a named list", call. = FALSE)
+  X <- nirs4all_matrix(X, allow_missing = TRUE)
+  declared <- NULL
+  if (!is.null(fit_inputs$axis)) {
+    if (is.null(axis_unit))
+      stop("an axis fit input needs its declared axis_unit", call. = FALSE)
+    declared <- nirs4all_axis_declaration(fit_inputs$axis, axis_unit, ncol(X))
+    fit_inputs$axis <- declared$values
+  } else if (!is.null(axis_unit)) {
+    stop("axis_unit declares the unit of an axis fit input, which is missing", call. = FALSE)
+  }
   if (length(fit_inputs)) {
     keys <- names(fit_inputs)
     if (is.null(keys) || anyNA(keys) || any(!nzchar(keys)) || anyDuplicated(keys))
@@ -61,8 +79,11 @@ nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list()) {
       stop("Unsupported role fit input: ", paste(unknown, collapse = ", "), call. = FALSE)
   }
   fitted <- do.call(n4m::n4m_estimator_fit,
-                    c(list(object = pipeline, X = nirs4all_matrix(X, allow_missing = TRUE), y = y), fit_inputs))
-  nirs4all_role_fitted(definition, fitted)
+                    c(list(object = pipeline, X = X, y = y), fit_inputs))
+  fitted <- nirs4all_role_fitted(definition, fitted)
+  if (!is.null(declared))
+    fitted$spectral_axis <- nirs4all_spectral_axis_of(fitted, declared, declared$unit)
+  fitted
 }
 
 nirs4all_role_fitted <- function(definition, pipeline) {

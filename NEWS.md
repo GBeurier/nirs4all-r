@@ -1,5 +1,33 @@
 # nirs4all (development version)
 
+- Declare the unit of an `axis` fit input with the new `axis_unit` argument of
+  `nirs4all_fit_role_recipe()`; it is required with that input. Add
+  `nirs4all_spectral_axis(object, axis, axis_unit)`, which checks a declared
+  input axis against the fitted n4m state and returns the coordinates and unit
+  of the `nirs4all_preprocess()` columns. Every coordinate is an n4m
+  fit-result entry (`fit_axis`, `fit_axis_columns`, `fit_axis_unit`, `axis`,
+  `axis_unit`) or the n4m `column_aligned` step trait; R computes no
+  coordinate and infers no width. Only the preprocessing steps are read, each
+  from its own state with `n4m::n4m_role_pipeline_fit_result()`; the terminal
+  learner and states that embed training rows are not serialized.
+- The declared axis and unit are verified, never trusted. A differing axis
+  value or width is refused, and so is a pipeline whose states publish no fit
+  axis. The unit must equal every calibration unit the pipeline records: the
+  owner `fit_axis_unit`, the unit of the typed fit that produced the object,
+  and the unit in typed feature names written by `nirs4all_from_formats()`,
+  which the v8 envelope already keeps. When none is recorded, for example an
+  imported resampler fitted on unnamed columns, the typed view is refused.
+  `nirs4all_retrain()` gains `axis_unit`: with an `axis` fit input it
+  defaults to, and must equal, the recorded calibration unit, and it is
+  refused when none is recorded. The v8 envelope is unchanged, and untyped
+  fit, predict, preprocess, export, import and retrain are unchanged.
+- The typed view needs an n4m that publishes fitted spectral coordinates
+  (Methods a8d2f675 and later) and whose R binding provides
+  `n4m_role_pipeline_fit_result()`. The installed `n4m 1.6.0` builds provide
+  neither, so with them the typed view is refused and the untyped API still
+  works. `DESCRIPTION` keeps `n4m (>= 1.6.0)` until such an n4m is
+  distributed on Linux, macOS and Windows; the floor then moves to that
+  release.
 - Accept named `fit_inputs` when fitting or retraining a generic n4m role
   recipe. The native role binding validates and routes these inputs.
 - Add `nirs4all_preprocess(object, X)`, which returns the matrix the learner

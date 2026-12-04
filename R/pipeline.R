@@ -582,9 +582,14 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
 #' @param y Target vector, or `NULL` when `X` is a nirs4all dataset.
 #' @param fit_inputs Additional fit inputs for a generic n4m role recipe. See
 #'   [nirs4all_fit_role_recipe()].
+#' @param axis_unit The declared unit of `fit_inputs$axis` for a generic n4m
+#'   role recipe. With `fit_inputs$axis`, it defaults to, and must equal, the
+#'   calibration unit that `object` records (see [nirs4all_spectral_axis()]);
+#'   a pipeline that records none is refused. See
+#'   [nirs4all_fit_role_recipe()].
 #' @return A newly fitted pipeline with independent state.
 #' @export
-nirs4all_retrain <- function(object, X, y = NULL, fit_inputs = list()) {
+nirs4all_retrain <- function(object, X, y = NULL, fit_inputs = list(), axis_unit = NULL) {
   if (!inherits(object, "nirs4all_fitted"))
     stop("object must be a fitted nirs4all pipeline", call. = FALSE)
   input <- if (inherits(X, "nirs4all_dataset")) X$X else X
@@ -593,11 +598,22 @@ nirs4all_retrain <- function(object, X, y = NULL, fit_inputs = list()) {
   if (!is.null(object$feature_names) &&
       !identical(colnames(input), object$feature_names))
     stop("X feature names or order differ from training", call. = FALSE)
+  if (role_pipeline && is.list(fit_inputs) && !is.null(fit_inputs$axis)) {
+    # A retrain keeps the calibration unit; a new unit needs a new typed fit.
+    calibration <- nirs4all_calibration_unit(object)
+    if (is.null(axis_unit)) {
+      axis_unit <- calibration
+    } else if (!identical(axis_unit, calibration)) {
+      stop(sprintf("axis_unit '%s' differs from the calibration unit '%s' of this pipeline",
+                   paste(axis_unit, collapse = ", "), calibration), call. = FALSE)
+    }
+  }
   if (role_pipeline)
     return(nirs4all_fit_role_recipe(object$recipe, input,
-      if (is.null(y) && inherits(X, "nirs4all_dataset")) X$y else y, fit_inputs = fit_inputs))
-  if (!is.list(fit_inputs) || length(fit_inputs))
-    stop("fit_inputs is supported for generic n4m role recipes", call. = FALSE)
+      if (is.null(y) && inherits(X, "nirs4all_dataset")) X$y else y, fit_inputs = fit_inputs,
+      axis_unit = axis_unit))
+  if (!is.list(fit_inputs) || length(fit_inputs) || !is.null(axis_unit))
+    stop("fit_inputs and axis_unit are supported for generic n4m role recipes", call. = FALSE)
   nirs4all_fit(nirs4all_pipeline(object$steps, object$learner,
                                 augmentations = object$augmentations), X, y,
     preprocessing = if (identical(object$preprocessing_owner, "native_n4mp"))
