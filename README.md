@@ -361,6 +361,15 @@ predictions <- predict(fit, X)
 nirs4all_save(fit, "model.rds")
 ```
 
+`nirs4all_preprocess(fit, X)` returns the matrix that the fitted learner
+receives for `X` (fitted preprocessing and feature selection, without the
+learner), with the same row order and row names. The owner of the fitted state
+computes it: n4m's role-pipeline transform for `nirs4all_fit_role_recipe()`
+results and imported v8 envelopes, and the fitted legacy or native N4MP step
+states otherwise. The exact default SNV → Savitzky-Golay → SIMPLS profile
+above runs its preprocessing inside the native model, so its preprocessing
+output is not available and the call is refused.
+
 With `dagml` and a matching `dag-ml-cli` installed, the same pipeline can
 delegate folds, OOF evidence, refit and replay to DAG-ML:
 
