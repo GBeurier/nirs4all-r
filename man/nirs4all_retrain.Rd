@@ -3,7 +3,7 @@
 \alias{nirs4all_retrain}
 \title{Retrain a fitted pipeline on fresh data}
 \usage{
-nirs4all_retrain(object, X, y = NULL)
+nirs4all_retrain(object, X, y = NULL, fit_inputs = list())
 }
 \arguments{
 \item{object}{A fitted \code{nirs4all_fit()} result.}
@@ -11,6 +11,8 @@ nirs4all_retrain(object, X, y = NULL)
 \item{X}{Numeric samples-by-features matrix or a \code{nirs4all_from_formats()} dataset.}
 
 \item{y}{Target vector, or \code{NULL} when \code{X} is a nirs4all dataset.}
+
+\item{fit_inputs}{Additional fit inputs for a generic n4m role recipe. See \code{\link{nirs4all_fit_role_recipe}}.}
 }
 \value{
 A newly fitted pipeline with independent state.

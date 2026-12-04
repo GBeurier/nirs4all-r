@@ -1,5 +1,7 @@
 # nirs4all (development version)
 
+- Accept named `fit_inputs` when fitting or retraining a generic n4m role
+  recipe. The native role binding validates and routes these inputs.
 - Add `nirs4all_preprocess(object, X)`, which returns the matrix the learner
   of a fitted pipeline receives for `X`. It delegates to the owner of the
   fitted state (n4m's role-pipeline transform, or the fitted legacy or native

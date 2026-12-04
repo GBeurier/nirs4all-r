@@ -576,9 +576,11 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
 #' @param X Numeric samples-by-features matrix or a [nirs4all_from_formats()]
 #'   dataset.
 #' @param y Target vector, or `NULL` when `X` is a nirs4all dataset.
+#' @param fit_inputs Additional fit inputs for a generic n4m role recipe. See
+#'   [nirs4all_fit_role_recipe()].
 #' @return A newly fitted pipeline with independent state.
 #' @export
-nirs4all_retrain <- function(object, X, y = NULL) {
+nirs4all_retrain <- function(object, X, y = NULL, fit_inputs = list()) {
   if (!inherits(object, "nirs4all_fitted"))
     stop("object must be a fitted nirs4all pipeline", call. = FALSE)
   input <- if (inherits(X, "nirs4all_dataset")) X$X else X
@@ -588,7 +590,9 @@ nirs4all_retrain <- function(object, X, y = NULL) {
     stop("X feature names or order differ from training", call. = FALSE)
   if (identical(object$preprocessing_owner, "n4m_roles"))
     return(nirs4all_fit_role_recipe(object$recipe, input,
-      if (is.null(y) && inherits(X, "nirs4all_dataset")) X$y else y))
+      if (is.null(y) && inherits(X, "nirs4all_dataset")) X$y else y, fit_inputs = fit_inputs))
+  if (!is.list(fit_inputs) || length(fit_inputs))
+    stop("fit_inputs is supported for generic n4m role recipes", call. = FALSE)
   nirs4all_fit(nirs4all_pipeline(object$steps, object$learner,
                                 augmentations = object$augmentations), X, y,
     preprocessing = if (identical(object$preprocessing_owner, "native_n4mp"))

@@ -39,6 +39,23 @@ refused <- function(expr, pattern, label) {
                  if (is.null(error)) "no error" else conditionMessage(error)))
 }
 
+# Required block widths are fit inputs owned by n4m. The fitted state replays
+# predictions and can be refitted with the same explicit block layout.
+block_x <- outer(seq_len(18L), seq_len(6L), function(i, j) sin(i * j / 3) + i / (j + 1))
+block_y <- block_x[, 1L] - 0.4 * block_x[, 4L]
+blocks <- list(blocks = c(2L, 4L))
+block_step <- list(class = "n4m:models.multiblock.mb_pls", params = list(n_components = 2L))
+block_recipe <- list(pipeline = list(block_step))
+reference <- n4m::n4m_role_pipeline(list(block_step))
+reference <- n4m::n4m_estimator_fit(reference, block_x, block_y, blocks = blocks$blocks)
+observed <- nirs4all_fit_role_recipe(block_recipe, block_x, block_y, fit_inputs = blocks)
+stored <- nirs4all_import_trained_pipeline(nirs4all_export_trained_pipeline(observed))
+refitted <- nirs4all_retrain(stored, block_x, block_y, fit_inputs = blocks)
+for (model in list(observed, stored, refitted))
+  stopifnot(identical(nirs4all_predict(model, block_x), predict(reference, block_x)))
+refused(nirs4all_fit_role_recipe(block_recipe, block_x, block_y, fit_inputs = list(block = 3L)),
+        "Unsupported role fit input: block", "unknown optional fit input")
+
 # N4ME stores its writer ABI (Methods docs/abi/estimator_roles_design.md D6;
 # cpp/src/core/estimator/n4me.cpp::encode_state). Embedded N4MM does likewise
 # (cpp/src/c_api/c_api_model.cpp::write_model_to_buffer). These are the three fixed
