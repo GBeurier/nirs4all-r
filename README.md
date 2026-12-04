@@ -3,7 +3,7 @@
 License: `CeCILL-2.1 OR AGPL-3.0-or-later` (your choice; R: `CeCILL-2.1 | AGPL (>= 3)`),
 with an optional commercial license (<nirs4all-admin@cirad.fr>); see `LICENSING.md`
 and `THIRD_PARTY_NOTICES.md`. R-universe builds this package from `nirs4all-r`.
-Version 0.8.0 targets the R `n4m` 1.5 series (required lower bound 1.5.0),
+Version 0.8.0 targets the R `n4m` 1.6 series (required lower bound 1.6.0),
 DAG-ML 0.5, DAG-ML-Data 0.2 and Core 0.6. Install from
 <https://gbeurier.r-universe.dev> once the owner cohort is available for your
 platform; the package has not been submitted to CRAN. The earlier qualified
@@ -20,7 +20,7 @@ removed API signature, ABI break or ABI version change, wire/schema/fixture
 change, renamed ids, changed numerical results). Dependencies on packages from
 other nirs4all repositories accept every patch of one tested minor series. R
 can express an upper bound only by repeating a package entry, so `DESCRIPTION`
-declares lower bounds only (`n4m (>= 1.5.0)`, `dagml (>= 0.5.0)`,
+declares lower bounds only (`n4m (>= 1.6.0)`, `dagml (>= 0.5.0)`,
 `dagmldata (>= 0.2.0)`, `nirs4allio (>= 0.2.0)`) and each bound names the start
 of the selected series; moving to a new minor series requires explicit
 qualification and a consumer decision
