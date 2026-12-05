@@ -71,9 +71,15 @@ nirs4all_native_splitter <- function(kind, ...) {
   needs_group <- kind %in% .nirs4all_native_group_kinds
   if (!needs_y && !is.null(y))
     stop("y is unused by this native splitter kind", call. = FALSE)
-  if (needs_y && (!is.numeric(y) || is.matrix(y) ||
-                  length(y) != nrow(X) || anyNA(y) || any(!is.finite(y)) ||
-                  (!is.null(names(y)) && !identical(names(y), sample_ids))))
+  # A vector is one target; a matrix keeps one row per sample and one column
+  # per target. Both reach n4m intact as a samples-by-targets matrix; which
+  # kinds admit several target columns is decided and refused by n4m.
+  y_rows <- if (is.matrix(y)) nrow(y) else length(y)
+  y_ids <- if (is.matrix(y)) rownames(y) else names(y)
+  if (needs_y && (!is.numeric(y) || y_rows != nrow(X) ||
+                  (is.matrix(y) && ncol(y) < 1L) ||
+                  anyNA(y) || any(!is.finite(y)) ||
+                  (!is.null(y_ids) && !identical(y_ids, sample_ids))))
     stop("native splitter y must be finite numeric and aligned to sample_ids",
          call. = FALSE)
   if (needs_group != !is.null(group_ids))
@@ -98,7 +104,9 @@ nirs4all_native_splitter <- function(kind, ...) {
     stop("invalid native fold number", call. = FALSE)
   args <- c(list(kind = kind,
                  X = if (kind %in% .nirs4all_native_x_kinds) X else NULL,
-                 Y = if (needs_y) matrix(as.double(y), ncol = 1L) else NULL,
+                 Y = if (!needs_y) NULL else if (is.matrix(y))
+                   matrix(as.double(y), nrow = nrow(y), ncol = ncol(y)) else
+                   matrix(as.double(y), ncol = 1L),
                  groups = native_groups, fold = as.integer(fold)),
             splitter$params)
   if (!("n4m_splitter_run" %in% getNamespaceExports("n4m")))
@@ -131,7 +139,11 @@ nirs4all_native_splitter <- function(kind, ...) {
 #'
 #' @param splitter A [nirs4all_native_splitter()] specification.
 #' @param X Finite numeric samples-by-features matrix.
-#' @param y Optional finite numeric target vector, required by target-aware kinds.
+#' @param y Optional finite numeric targets, required by target-aware kinds:
+#'   a vector (one target) or a samples-by-targets matrix whose row names, if
+#'   any, equal `sample_ids`. The matrix is passed to n4m unchanged. SPXY,
+#'   SPXY fold and grouped SPXY fold accept several target columns; n4m
+#'   refuses more than one column for the binned and circular kinds.
 #' @param sample_ids Optional unique sample IDs, aligned to matrix row names.
 #' @param group_ids Optional aligned character or factor group IDs, required by
 #'   group-fold kinds and refused for non-group kinds.
