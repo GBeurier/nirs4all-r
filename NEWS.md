@@ -49,6 +49,17 @@
   reads them; such a recipe may end with an n4m model. Cross-language recipes,
   trained portable export, native N4MP and n4m role recipes refuse them.
   `prospectr` is suggested, not imported.
+
+- `nirs4all_procedure_results_write()` and `nirs4all_procedure_results_read()`
+  write and read a results-only `.n4a` of a DAG-ML chart procedure record
+  through the Core `n4a-write`/`n4a-read` commands. The archive holds the exact
+  record and the four recipe texts under the DAG-ML content types, which come
+  from `dagml::dagml_procedure_results_content_types()`. It references each raw
+  input by its exact owner identity (`dataset_of` the record), including the
+  source of chart role inputs such as row-paired int64 labels and groups.
+  The reader checks each member's content type, kind, owner, identity and bytes.
+  DAG-ML checks that the recipe reproduces the record in a fresh REFIT.
+  `tests/procedure-results.R` covers the refusals and a Core round trip.
 - `nirs4all_sample_augmentation()` accepts supervised n4m mixtures (Mixup,
   LocalMixup: an augmenter whose manifest requires the target and offers
   `return_lineage`) in `nirs4all_fit()`. One `n4m::n4m_augment()` call with
