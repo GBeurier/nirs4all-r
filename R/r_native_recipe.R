@@ -118,12 +118,16 @@ nirs4all_r_recipe_model <- function(spec) {
 #' Read an R-native ML/DL pipeline recipe
 #'
 #' Parses the same n4m preprocessing and feature-branch grammar as the
-#' cross-language reader, but requires an explicitly R-namespaced model alias:
-#' `r.ranger.regression`, `r.ranger.classification`,
+#' cross-language reader, plus top-level `r.<profile>` steps of the registered
+#' external R package transforms (see [nirs4all_external_transform()]), for
+#' example `r.prospectr.msc`. The final model is an explicitly R-namespaced
+#' alias: `r.ranger.regression`, `r.ranger.classification`,
 #' `r.glmnet.regression`, `r.torch.mlp.regression`, or
-#' `r.torch.mlp.classification`. These aliases are R-local recipes; they do not
-#' assert binary or numerical equivalence to Python frameworks. Model
-#' parameters are closed scalar data, never executable R code.
+#' `r.torch.mlp.classification`. A recipe with an external R transform may
+#' instead end with a model of the cross-language reader. These aliases are
+#' R-local recipes; they do not assert binary or numerical equivalence to
+#' Python frameworks. Step and model parameters are closed scalar data, never
+#' executable R code.
 #' @param source JSON/YAML text, path or loaded pipeline definition.
 #' @return An unfitted [nirs4all_pipeline()].
 #' @export
@@ -132,23 +136,27 @@ nirs4all_r_pipeline_from_recipe <- function(source) {
   stages <- definition$pipeline
   if (!length(stages)) stop("R-native recipe has no stages", call. = FALSE)
   model <- stages[[length(stages)]]
-  if (!nirs4all_portable_named(model) ||
-      anyDuplicated(names(model)) ||
-      !all(names(model) %in% c("model", "name")) ||
-      is.null(model$model) || !is.list(model$model) ||
-      anyDuplicated(names(model$model)) ||
-      !all(names(model$model) %in% c("class", "params")) ||
-      !is.character(model$model$class) || length(model$model$class) != 1L ||
-      !(model$model$class %in% .nirs4all_r_model_aliases))
-    stop("R-native recipe requires a final, closed R model stage", call. = FALSE)
-  learner <- nirs4all_r_recipe_learner(model$model$class,
-    nirs4all_portable_or(model$model$params, list()))
+  r_model <- nirs4all_portable_named(model) &&
+    !anyDuplicated(names(model)) &&
+    all(names(model) %in% c("model", "name")) &&
+    is.list(model$model) && !anyDuplicated(names(model$model)) &&
+    all(names(model$model) %in% c("class", "params")) &&
+    is.character(model$model$class) && length(model$model$class) == 1L &&
+    model$model$class %in% .nirs4all_r_model_aliases
   skeleton <- definition
-  skeleton$pipeline[[length(stages)]] <- list(model = list(
+  if (r_model) skeleton$pipeline[[length(stages)]] <- list(model = list(
     class = "n4m.PLS", params = list(n_components = 2L)))
-  pipeline <- nirs4all_pipeline_from_portable(skeleton)
+  pipeline <- nirs4all_pipeline_from_plan(
+    nirs4all_portable_parse_source(skeleton, r_native = TRUE))
+  external <- any(vapply(pipeline$steps, function(step)
+    identical(step$kind, "external_transform"), logical(1)))
+  if (!r_model && !external)
+    stop("R-native recipe requires a final, closed R model stage", call. = FALSE)
   if (length(pipeline$augmentations))
     stop("R-native recipes cannot encode train-only native augmentations",
          call. = FALSE)
+  if (!r_model) return(pipeline)
+  learner <- nirs4all_r_recipe_learner(model$model$class,
+    nirs4all_portable_or(model$model$params, list()))
   nirs4all_pipeline(pipeline$steps, learner)
 }

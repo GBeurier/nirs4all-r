@@ -382,6 +382,8 @@ nirs4all_transform <- function(X, steps, step_states = NULL) {
       },
       savgol = n4m::savgol_transform(X, step$window_length,
         step$polyorder, step$deriv, step$delta, step$mode, step$cval),
+      external_transform = .nirs4all_external_transform(step, X,
+                                                        step_states[[index]]),
       stop("unknown preprocessing step", call. = FALSE))
     if (!is.matrix(X) || !is.numeric(X) || anyNA(X) || any(!is.finite(X)))
       stop("preprocessing produced non-finite or invalid data", call. = FALSE)
@@ -432,6 +434,13 @@ nirs4all_fit_transform <- function(X, steps, y = NULL) {
           any(selected < 1L | selected > ncol(X)) || anyDuplicated(selected))
         stop("n4m selector returned invalid selected_indices", call. = FALSE)
       states[[index]] <- as.integer(selected)
+    }
+    if (identical(steps[[index]]$kind, "external_transform")) {
+      # One package call both fits and transforms the training rows.
+      fitted <- .nirs4all_external_fit(steps[[index]], X)
+      states[[index]] <- fitted$state
+      X <- fitted$X
+      next
     }
     if (identical(steps[[index]]$kind, "concat")) {
       branch_fits <- lapply(steps[[index]]$branches, function(branch)

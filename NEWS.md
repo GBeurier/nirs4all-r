@@ -1,5 +1,21 @@
 # nirs4all (development version)
 
+- `nirs4all_external_transform()` adds named external R package transform
+  steps. The closed registry has `prospectr.standardNormalVariate`
+  (`prospectr::standardNormalVariate()` on every matrix, the n4m SNV role with
+  `ddof = 1`) and `prospectr.msc` (`prospectr::msc()` fitted on the training
+  rows with its default `colMeans()` reference, held-out rows through
+  `ref_spectrum`, the n4m MSC role). The installed package computes every
+  value; the fitted step records the package version and refuses another one.
+  Exactly constant rows, a constant MSC reference and non-finite or reshaped
+  package results are refused. The steps run in `nirs4all_fit()`,
+  `nirs4all_predict()`, `nirs4all_preprocess()`, `nirs4all_save()`/
+  `nirs4all_load()` and `nirs4all_dag_cv_refit_predict()` (fold-local R adapter
+  fits, with or without `split_steps`). `scope = "r_native"` recipes encode
+  them as top-level `r.<profile>` classes, and `nirs4all_r_pipeline_from_recipe()`
+  reads them; such a recipe may end with an n4m model. Cross-language recipes,
+  trained portable export, native N4MP and n4m role recipes refuse them.
+  `prospectr` is suggested, not imported.
 - `nirs4all_sample_augmentation()` accepts supervised n4m mixtures (Mixup,
   LocalMixup: an augmenter whose manifest requires the target and offers
   `return_lineage`) in `nirs4all_fit()`. One `n4m::n4m_augment()` call with

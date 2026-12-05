@@ -13,10 +13,14 @@ An unfitted \code{nirs4all_pipeline()}.
 }
 \description{
 Parses the same n4m preprocessing and feature-branch grammar as the
-cross-language reader, but requires an explicitly R-namespaced model alias:
-\code{r.ranger.regression}, \code{r.ranger.classification},
+cross-language reader, plus top-level \code{r.<profile>} steps of the registered
+external R package transforms (see \code{nirs4all_external_transform()}), for
+example \code{r.prospectr.msc}. The final model is an explicitly R-namespaced
+alias: \code{r.ranger.regression}, \code{r.ranger.classification},
 \code{r.glmnet.regression}, \code{r.torch.mlp.regression}, or
-\code{r.torch.mlp.classification}. These aliases are R-local recipes; they do not
-assert binary or numerical equivalence to Python frameworks. Model
-parameters are closed scalar data, never executable R code.
+\code{r.torch.mlp.classification}. A recipe with an external R transform may
+instead end with a model of the cross-language reader. These aliases are
+R-local recipes; they do not assert binary or numerical equivalence to Python
+frameworks. Step and model parameters are closed scalar data, never executable
+R code.
 }

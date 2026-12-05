@@ -303,6 +303,40 @@ These `r.*` aliases deliberately remain R-only: they neither convert a
 scikit-learn pipeline nor transfer fitted `ranger`/`glmnet`/`torch` binaries.
 The default cross-language export remains restricted to qualified n4m recipes.
 
+### External R package transforms
+
+`nirs4all_external_transform(profile)` runs an installed third-party R
+package function as a pipeline step. The registry is closed; recipes and
+fitted pipelines carry only the profile name, never R code, and nothing is
+installed or evaluated. The package computes every value:
+
+| profile | package call | fitting role | same role in n4m |
+|---|---|---|---|
+| `prospectr.standardNormalVariate` | `prospectr::standardNormalVariate(X)` on each matrix | none (row-wise) | `nirs4all_snv(ddof = 1L)` |
+| `prospectr.msc` | `prospectr::msc(X_train)`; later rows `prospectr::msc(X, ref_spectrum = reference)` | reference `colMeans(X_train)` from prospectr's default | `nirs4all_msc()` |
+
+```r
+pipeline <- nirs4all_pipeline(list(nirs4all_external_transform("prospectr.msc")),
+                              nirs4all_pls(2L))
+fitted <- nirs4all_fit(pipeline, X_train, y_train)   # one prospectr::msc call
+predict(fitted, X_test)                               # prospectr::msc(X_test, ref_spectrum = ...)
+recipe <- nirs4all_export_pipeline(pipeline, scope = "r_native")  # class "r.prospectr.msc"
+```
+
+`prospectr` is a suggested package. The fitted step records the prospectr
+version and refuses to transform with another installed version. Exactly
+constant rows are refused before the call: prospectr returns NaN for them
+(SNV) or a roundoff-dependent value (MSC), and n4m returns zeros (SNV) or
+refuses (MSC), so the two implementations do not share a defined result there.
+The steps run in `nirs4all_fit()` and in `nirs4all_dag_cv_refit_predict()`,
+where DAG-ML schedules the folds and the R adapter fits the step on each
+fold's training rows. Only top-level steps of `scope = "r_native"` recipes
+encode them. Cross-language recipes, trained portable bundles, native N4MP
+preprocessing and n4m role recipes refuse them, and so does Core: its
+recipe execution (`portable-pipeline-plan`, `pipeline-run`, `n4a-produce`)
+admits Methods catalog operations only. Running an R package step there
+needs a host-operator contract in DAG-ML/Core, not an R fallback.
+
 The R reader also imports Python-style `branch` → `merge: features` recipes
 with n4m-only preprocessing branches. For branches containing only default
 SNV/SG, the R exporter emits the named Python feature-merge syntax; Python's

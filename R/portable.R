@@ -318,7 +318,9 @@ nirs4all_load_pipeline <- function(source) {
 #' @param name Pipeline name in the exported definition.
 #' @param scope `"cross_language"` for the qualified n4m-only recipe (the
 #'   default), or `"r_native"` for an R-specific learner recipe. The latter
-#'   is not a Python/WASM model alias and permits non-default SNV parameters.
+#'   is not a Python/WASM model alias, permits non-default SNV parameters and
+#'   is the only scope that encodes top-level [nirs4all_external_transform()]
+#'   steps (as `r.<profile>` classes).
 #' @return Serialized text, invisibly if `file` is provided.
 #' @export
 nirs4all_export_pipeline <- function(pipeline, format = c("json", "yaml"),
@@ -342,7 +344,14 @@ nirs4all_export_pipeline <- function(pipeline, format = c("json", "yaml"),
   if (!is.null(file) && (!is.character(file) || length(file) != 1L ||
                         is.na(file) || !nzchar(file)))
     stop("file must be a non-empty path", call. = FALSE)
-  encode_step <- function(step) {
+  encode_step <- function(step, branch = FALSE) {
+    if (identical(step$kind, "external_transform")) {
+      if (!identical(scope, "r_native") || branch)
+        stop(paste("external R package transforms export only as top-level steps",
+                   "of scope = \"r_native\" recipes"), call. = FALSE)
+      return(list(class = .nirs4all_external_transform_profiles[[step$profile]]$recipe_class,
+                  params = structure(list(), names = character())))
+    }
     if (identical(step$kind, "snv")) {
       if (!identical(step$ddof, 0L) || !identical(step$with_mean, TRUE) ||
           !identical(step$with_std, TRUE)) {
@@ -403,7 +412,7 @@ nirs4all_export_pipeline <- function(pipeline, format = c("json", "yaml"),
       if (any(names(step$branches) %in% c("parallel", "n_jobs")))
         stop("portable feature branch uses a reserved name", call. = FALSE)
       branches <- lapply(step$branches, function(branch)
-        lapply(branch, encode_step))
+        lapply(branch, encode_step, branch = TRUE))
       steps <- c(steps, list(list(branch = branches), list(merge = "features")))
     } else {
       steps[[length(steps) + 1L]] <- encode_step(step)
@@ -538,7 +547,9 @@ nirs4all_parse_execution_plan <- function(source, core_cli = NULL) {
   plan
 }
 
-nirs4all_portable_parse_source <- function(source) {
+# `r_native = TRUE` (R-native recipes only) also admits the `r.<profile>`
+# classes of the registered external R package transforms.
+nirs4all_portable_parse_source <- function(source, r_native = FALSE) {
   definition <- nirs4all_load_pipeline(source)
   splitter <- NULL
   augmentations <- list()
@@ -702,6 +713,15 @@ nirs4all_portable_parse_source <- function(source) {
           type = "N4MSelector", params = list(method = selected$method,
             n_components = selected$n_components,
             method_params = selected$params))
+      } else if (class_name %in% .nirs4all_external_recipe_classes()) {
+        if (!r_native)
+          stop(sprintf(paste("R package transform '%s' is not a cross-language step;",
+                             "read it with nirs4all_r_pipeline_from_recipe()"), class_name),
+               call. = FALSE)
+        nirs4all_portable_allowed_params(params, character(), class_name)
+        preprocessing[[length(preprocessing) + 1L]] <- list(type = "ExternalTransform",
+          params = list(profile = names(.nirs4all_external_recipe_classes())[
+            match(class_name, .nirs4all_external_recipe_classes())]))
       } else {
         stop(sprintf("unsupported portable class: %s", class_name), call. = FALSE)
       }
@@ -822,7 +842,8 @@ nirs4all_portable_steps <- function(preprocessing) {
       MultiplicativeScatterCorrection = nirs4all_msc,
       ExtendedMultiplicativeScatterCorrection = nirs4all_emsc,
       SuccessiveProjectionsAlgorithm = nirs4all_spa,
-      N4MSelector = nirs4all_portable_selector)
+      N4MSelector = nirs4all_portable_selector,
+      ExternalTransform = nirs4all_external_transform)
     constructor <- constructors[[step$type]]
     if (!is.null(constructor)) return(do.call(constructor, step$params))
     stop("unsupported portable preprocessing step", call. = FALSE)
@@ -830,7 +851,10 @@ nirs4all_portable_steps <- function(preprocessing) {
 }
 
 nirs4all_pipeline_from_portable <- function(source) {
-  plan <- nirs4all_parse_execution_plan(source)
+  nirs4all_pipeline_from_plan(nirs4all_parse_execution_plan(source))
+}
+
+nirs4all_pipeline_from_plan <- function(plan) {
   if (!is.null(plan$splitter) || length(plan$n_components) != 1L)
     stop("a single fitted pipeline cannot include a splitter or component sweep",
          call. = FALSE)
