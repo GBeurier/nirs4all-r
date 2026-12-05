@@ -703,23 +703,38 @@ nirs4all_learner_input <- function(object, X) {
 #' @param X Numeric samples-by-features matrix or a [nirs4all_from_formats()]
 #'   dataset, with the training width and, when training had column names, the
 #'   same names in the same order.
+#' @param sample_ids,row_inputs For an n4m role pipeline: the sample IDs of
+#'   the rows of `X` and their named per-sample inputs, as in
+#'   [nirs4all_fit_role_recipe()] (`external_parameter`, the measured d of
+#'   EPO for each new row; without it EPO applies its calibration-only
+#'   transform).
 #' @return A numeric matrix with one row per row of `X`, in the same order and
 #'   with the same row names. Width-preserving legacy and N4MP steps keep the
 #'   input column names; legacy selectors keep the names of the selected
 #'   columns, and concatenated branches prefix them with the branch name. The
 #'   columns of an n4m role-pipeline output are positional (no names).
 #' @export
-nirs4all_preprocess <- function(object, X) {
+nirs4all_preprocess <- function(object, X, sample_ids = NULL, row_inputs = list()) {
   if (!inherits(object, "nirs4all_fitted"))
     stop("object must be a fitted nirs4all pipeline", call. = FALSE)
   if (inherits(X, "nirs4all_dataset")) X <- X$X
   if (identical(object$preprocessing_owner, "n4m_roles")) {
     # n4m checks the width and column names of a role pipeline.
+    aligned <- if (length(row_inputs)) {
+      nirs4all_role_row_inputs(row_inputs, nirs4all_role_sample_ids(sample_ids, X))
+    } else list()
     X <- nirs4all_matrix(X, allow_missing = TRUE)
-    out <- n4m::n4m_estimator_transform(object$role_pipeline, X)
+    out <- if (length(aligned)) {
+      n4m::n4m_estimator_transform(object$role_pipeline, X,
+                                   external_parameter = aligned$external_parameter)
+    } else {
+      n4m::n4m_estimator_transform(object$role_pipeline, X)
+    }
     rownames(out) <- rownames(X)
     return(out)
   }
+  if (length(row_inputs))
+    stop("row_inputs reach n4m role pipelines only", call. = FALSE)
   if (identical(object$preprocessing_owner, "embedded_methods"))
     stop(paste("the preprocessing of this pipeline runs inside its native model,",
                "which exposes no preprocessing output"), call. = FALSE)

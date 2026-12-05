@@ -17,13 +17,14 @@ SNV, Savitzky-Golay and SIMPLS profile) exposes no preprocessing output and is
 refused, as is any object that is not a fitted local pipeline.
 }
 \usage{
-nirs4all_preprocess(object, X)
+nirs4all_preprocess(object, X, sample_ids = NULL, row_inputs = list())
 }
 \arguments{
 \item{object}{A fitted pipeline.}
 \item{X}{Numeric samples-by-features matrix or a \code{nirs4all_dataset} from
 \code{nirs4all_from_formats()}, with the training width and, when training had
 column names, the same names in the same order.}
+\item{sample_ids, row_inputs}{For an n4m role pipeline: the sample IDs of the rows of \code{X} and their named per-sample inputs, as in \code{\link{nirs4all_fit_role_recipe}} (\code{external_parameter}, the measured d of EPO for each new row; without it EPO applies its calibration-only transform).}
 }
 \value{
 A numeric matrix with one row per row of \code{X}, in the same order and with

@@ -55,12 +55,17 @@ nirs4all_role_steps <- function(pipeline) {
 #'   in row order; defaults to the row names of `X` when it has them. They
 #'   label the calibration keep mask of the fit (see
 #'   [nirs4all_calibration_retention()]).
+#' @param row_inputs Named per-sample inputs keyed by sample ID, routed by n4m
+#'   to the steps that declare them: `external_parameter = list(sample_ids,
+#'   values)`, the measured value of each row (n4m ABI 2.28, the external d of
+#'   EPO). Its `sample_ids` must be `sample_ids` in the same order: a
+#'   misaligned input is refused, never reordered.
 #' @return A fitted pipeline. A recipe of sample filters only (a retention
 #'   recipe) fits with no model: its result is
 #'   [nirs4all_calibration_retention()], and it neither predicts nor exports.
 #' @export
 nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list(), axis_unit = NULL,
-                                     sample_ids = NULL) {
+                                     sample_ids = NULL, row_inputs = list()) {
   definition <- nirs4all_load_pipeline(recipe)
   pipeline <- n4m::n4m_role_pipeline(nirs4all_role_steps(definition$pipeline))
   if (!is.list(fit_inputs)) stop("fit_inputs must be a named list", call. = FALSE)
@@ -71,6 +76,12 @@ nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list(), axis_uni
         any(!nzchar(sample_ids)) || anyDuplicated(sample_ids))
       stop("sample_ids must be one unique, non-empty string per row of X", call. = FALSE)
     sample_ids <- unname(sample_ids)
+  }
+  aligned <- nirs4all_role_row_inputs(row_inputs, sample_ids)
+  if (length(aligned)) {
+    if (!is.null(fit_inputs$external_parameter))
+      stop("give the external parameter once, by sample ID in row_inputs", call. = FALSE)
+    fit_inputs <- c(fit_inputs, aligned)
   }
   declared <- NULL
   if (!is.null(fit_inputs$axis)) {
@@ -99,6 +110,77 @@ nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list(), axis_uni
   if (!is.null(declared))
     fitted$spectral_axis <- nirs4all_spectral_axis_of(fitted, declared, declared$unit)
   fitted
+}
+
+# Named row inputs aligned to `sample_ids` (the IDs of the rows, in order), as
+# n4m fit inputs. Only external_parameter is a row input; n4m validates the
+# values and refuses an input that no step of the recipe declares.
+nirs4all_role_row_inputs <- function(row_inputs, sample_ids) {
+  if (!is.list(row_inputs)) stop("row_inputs must be a named list", call. = FALSE)
+  if (!length(row_inputs)) return(list())
+  keys <- names(row_inputs)
+  if (is.null(keys) || !all(keys %in% "external_parameter") || anyDuplicated(keys))
+    stop("row_inputs takes external_parameter only", call. = FALSE)
+  input <- row_inputs$external_parameter
+  if (is.null(sample_ids))
+    stop("row_inputs are keyed by sample ID: give the sample_ids of the rows", call. = FALSE)
+  ids <- input$sample_ids
+  if (!is.list(input) || !is.character(ids) || length(ids) != length(sample_ids) ||
+      anyNA(ids) || any(unname(ids) != sample_ids))
+    stop(paste0("external_parameter is not aligned to the rows: its sample_ids must be the ",
+                "sample IDs of the rows, in the same order"), call. = FALSE)
+  values <- input$values
+  if (!is.numeric(values) || !is.null(dim(values)) || length(values) != length(sample_ids))
+    stop("external_parameter needs one number per sample ID", call. = FALSE)
+  list(external_parameter = as.double(values))
+}
+
+# Unique, non-empty sample IDs, one per row of X.
+nirs4all_role_sample_ids <- function(sample_ids, X) {
+  if (is.null(sample_ids) && !is.null(rownames(X))) sample_ids <- rownames(X)
+  if (is.null(sample_ids)) return(NULL)
+  if (!is.character(sample_ids) || length(sample_ids) != nrow(X) || anyNA(sample_ids) ||
+      any(!nzchar(sample_ids)) || anyDuplicated(sample_ids))
+    stop("sample_ids must be one unique, non-empty string per row of X", call. = FALSE)
+  unname(sample_ids)
+}
+
+#' Component scores of a role recipe
+#'
+#' The typed `component_scores` result of new rows when the last transformer
+#' of a recipe fitted by [nirs4all_fit_role_recipe()] projects them onto
+#' components (n4m does not report it column-aligned, as the LVSE / GCU
+#' spectral encoding role): one row per sample ID, in order, and one column
+#' per component in the n4m output order, numbered from 1. That number is the
+#' output order, not a spectral coordinate.
+#' @param object A pipeline fitted by [nirs4all_fit_role_recipe()].
+#' @param X Numeric samples-by-features matrix of new rows.
+#' @param sample_ids Unique sample IDs of the rows of `X`; defaults to its row
+#'   names.
+#' @param row_inputs Named per-sample inputs of the new rows, as in
+#'   [nirs4all_fit_role_recipe()].
+#' @return A list with `name` (`"component_scores"`), `sample_ids`, `values`
+#'   (a rows-by-components matrix), `axis` (1 to the number of components),
+#'   `axis_unit` (`"component index"`) and `axis_provenance`.
+#' @export
+nirs4all_component_scores <- function(object, X, sample_ids = NULL, row_inputs = list()) {
+  if (!inherits(object, "nirs4all_fitted") || !identical(object$preprocessing_owner, "n4m_roles"))
+    stop("component scores read an n4m role recipe fit", call. = FALSE)
+  ids <- nirs4all_role_sample_ids(sample_ids, X)
+  if (is.null(ids)) stop("component scores need the sample_ids of the rows", call. = FALSE)
+  steps <- n4m::n4m_role_pipeline_steps(object$role_pipeline)
+  inner <- utils::head(steps, -1L)
+  inner <- inner[inner$role != "sample_filter", , drop = FALSE]
+  if (!nrow(inner)) stop("the recipe has no transformer: it produces no component scores", call. = FALSE)
+  last <- inner[nrow(inner), ]
+  if (isTRUE(last$column_aligned))
+    stop(sprintf(paste0("%s is column-aligned: its output is spectra on the input axis, not ",
+                        "component scores; use nirs4all_preprocess()"), last$method_id), call. = FALSE)
+  values <- nirs4all_preprocess(object, X, sample_ids = ids, row_inputs = row_inputs)
+  dimnames(values) <- NULL
+  list(name = "component_scores", sample_ids = ids, values = values,
+       axis = seq_len(ncol(values)), axis_unit = "component index",
+       axis_provenance = "One-based output order")
 }
 
 nirs4all_role_fitted <- function(definition, pipeline) {

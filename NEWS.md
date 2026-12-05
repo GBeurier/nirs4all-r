@@ -1,5 +1,15 @@
 # nirs4all (development version)
 
+- `nirs4all_fit_role_recipe()` and `nirs4all_preprocess()` gain
+  `row_inputs = list(external_parameter = list(sample_ids, values))`: the
+  measured D of EPO (n4m ABI 2.28), keyed by sample ID. The IDs must equal the
+  rows' sample IDs in order; a missing or reordered ID is refused. The fit
+  passes the fit rows' D, the transform the transformed rows' D.
+  `nirs4all_component_scores()` returns the `component_scores` result of a
+  recipe ending with a projection (LVSE, GCU): sample IDs, one row per sample
+  and the one-based component axis. Existing recipes, the derived-D EPO and
+  the standalone encoders are unchanged.
+
 - `nirs4all_calibration_retention()` returns the `calibration-keep-mask`
   result of a role recipe fit (input partition `fit`): the fit sample IDs,
   one logical per ID and the retained IDs. The flags are the n4m role-pipeline
