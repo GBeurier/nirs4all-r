@@ -101,10 +101,8 @@ again <- nirs4all_retrain(pls, X[train, , drop = FALSE], y[train])
 stopifnot(identical(predict(pls, heldout), predict(again, heldout)),
           length(pls$augmentation_lineage[[1L]]$sample_ids) == 8L)
 
-# Refusals: joint X/y augmenters, implicit seeds or scope, unsupported controls, mixed kinds,
-# changed specifications and portable export.
-refused(nirs4all_sample_augmentation("augmentation.mixup.mixup", list(seed = 1),
-  variation_scope = "batch"), "multi-parent lineage")
+# Refusals: implicit seeds or scope, unsupported controls, mixed kinds, changed
+# specifications and portable export. Supervised mixtures: tests/sample-mixture.R.
 refused(nirs4all_sample_augmentation("augmentation.noise.gaussian_noise", list(sigma = 0.1),
   variation_scope = "batch"), "explicit seed")
 refused(nirs4all_sample_augmentation("augmentation.noise.gaussian_noise",

@@ -274,6 +274,11 @@ nirs4all_dag_cv_refit_predict <- function(
       lapply(value$steps, nirs4all_dag_step_spec)
     params$augmentations <- lapply(value$augmentations, function(spec) {
       if (!inherits(spec, "nirs4all_sample_augmentation")) return(unclass(spec))
+      # Both parents of a mixed row must belong to every fit that sees it; no
+      # multi-origin scheduler proves that for fold-local draws.
+      if (.nirs4all_supervised_mixture(spec))
+        stop("a supervised mixture (", spec$method, ") runs in nirs4all_fit() only: ",
+             "fold-local or CV mixtures need a multi-origin scheduler", call. = FALSE)
       # The exact R parameter types travel in the fingerprinted sidecar; the
       # DSL names the method, scope and seed it attests.
       spec_bytes <- serialize(unclass(spec), NULL, version = 3L)

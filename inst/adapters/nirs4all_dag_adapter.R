@@ -272,6 +272,9 @@ augmentations_from_task <- function(task) {
           !identical(if (is.null(attested$seed)) NULL else as.numeric(attested$seed),
                      sample$params$seed))
         stop("DAG sample augmentation differs from its R specification")
+      if (nirs4all:::.nirs4all_supervised_mixture(sample))
+        stop("a supervised mixture runs in nirs4all_fit() only: fold-local or CV ",
+             "mixtures need a multi-origin scheduler")
       return(sample)
     }
     if (!is.list(spec) ||

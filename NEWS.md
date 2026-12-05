@@ -1,5 +1,20 @@
 # nirs4all (development version)
 
+- `nirs4all_sample_augmentation()` accepts supervised n4m mixtures (Mixup,
+  LocalMixup: an augmenter whose manifest requires the target and offers
+  `return_lineage`) in `nirs4all_fit()`. One `n4m::n4m_augment()` call with
+  the training targets and `return_lineage` mixes the whole training batch.
+  Generated row `<origin>::augmentation:1` keeps its origin as primary parent
+  and the n4m partner row as second parent, including a row Mixup draws as its
+  own partner. It takes the n4m primary weight and mixed target, so the learner
+  fits the training rows then the mixed rows with their mixed targets.
+  `augmentation_lineage` records `targets = "mixed"`, `partner_ids`,
+  `partner_rows`, `primary_weights` and `y`. The profile requires
+  `variation_scope = "batch"`, an explicit seed, no axis, numeric regression
+  targets, no other augmentation and no `return_lineage` argument. Held-out
+  and prediction rows are never augmented. `nirs4all_dag_cv_refit_predict()`
+  and the DAG controller refuse it: no multi-origin scheduler proves
+  fold-local parents. Single-parent augmentation is unchanged.
 - `nirs4all_dag_role_adapter()` accepts a `classification` declaration
   (ordered `class_labels` and the auxiliary `prediction_ports`
   `probabilities`/`decision_scores`) for a terminal n4m classifier. Targets

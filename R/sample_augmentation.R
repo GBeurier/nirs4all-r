@@ -26,11 +26,21 @@
 }
 
 # The n4m role for one call; the owner constructor validates the parameters.
-.nirs4all_sample_augmenter <- function(spec, seed = NULL) {
+.nirs4all_sample_augmenter <- function(spec, seed = NULL, return_lineage = FALSE) {
   params <- spec$params
   if (!is.null(seed)) params$seed <- seed
+  if (return_lineage) params$return_lineage <- TRUE
   do.call(n4m::n4m_constructor(spec$method), params)
 }
+
+# A supervised mixture is an n4m augmenter whose manifest requires the target
+# and offers the two-parent lineage (Mixup, LocalMixup).
+.nirs4all_supervised_mixture_entry <- function(entry)
+  identical(entry$inputs$y, "required") &&
+    "return_lineage" %in% vapply(entry$params, function(param) param$name, character(1))
+
+.nirs4all_supervised_mixture <- function(spec)
+  .nirs4all_supervised_mixture_entry(.nirs4all_n4m_manifest_entry(spec$method))
 
 #' Specify a training-only sample augmentation with an n4m augmenter
 #'
@@ -39,12 +49,24 @@
 #' the origin's target. Prediction rows, held-out rows and the training rows
 #' themselves are never changed.
 #'
-#' The method must be an n4m catalog augmenter that takes no target (the
-#' single-parent augmenters). n4m's manifest supplies its parameters and
-#' whether it uses a spectral axis; n4m's constructor validates `params`, and
-#' `n4m::n4m_augment()` computes the generated rows. Mixup and LocalMixup
-#' are refused: a mixed row has two parents and a mixed target, which needs a
-#' joint lineage contract.
+#' The method must be an n4m catalog augmenter. n4m's manifest supplies its
+#' parameters, whether it uses a spectral axis and whether it mixes targets;
+#' n4m's constructor validates `params`, and `n4m::n4m_augment()` computes the
+#' generated rows.
+#'
+#' A single-parent augmenter (no target input) gives each generated row one
+#' origin and the origin's target. A supervised mixture (an augmenter whose
+#' manifest requires the target and offers `return_lineage`: Mixup,
+#' LocalMixup) makes one n4m call over the training rows and their targets
+#' with `return_lineage`. Generated row `i` has training row `i` as primary
+#' parent, with the n4m primary weight, and the n4m partner row as second
+#' parent, with `1 - weight`; global Mixup can draw a row as its own partner.
+#' The row takes the n4m mixed target, never its origin's. This profile needs
+#' `variation_scope = "batch"`, an explicit seed, no axis, numeric regression
+#' targets and no other augmentation in the pipeline, and runs in
+#' [nirs4all_fit()] only: [nirs4all_dag_cv_refit_predict()] and the DAG
+#' controller refuse it, because no multi-origin scheduler proves fold-local
+#' parents. Do not set `return_lineage`: it is always requested.
 #'
 #' @param method n4m catalog method id, for example
 #'   `"augmentation.noise.gaussian_noise"`.
@@ -70,9 +92,10 @@ nirs4all_sample_augmentation <- function(method, params = list(), variation_scop
   entry <- .nirs4all_n4m_manifest_entry(method)
   if (!("augmenter" %in% unlist(entry$roles)))
     stop(method, " is not an n4m augmenter", call. = FALSE)
-  if (!identical(entry$inputs$y, "none"))
-    stop(method, " mixes targets of several parent rows; joint X/y augmentation ",
-         "needs a multi-parent lineage contract", call. = FALSE)
+  mixed <- .nirs4all_supervised_mixture_entry(entry)
+  if (!identical(entry$inputs$y, "none") && !mixed)
+    stop(method, " needs targets without a two-parent lineage; joint X/y ",
+         "augmentation needs a multi-parent lineage contract", call. = FALSE)
   if (!is.list(params) || (length(params) && (is.null(names(params)) ||
       anyNA(names(params)) || any(!nzchar(names(params))) || anyDuplicated(names(params)))))
     stop("params must be a named list", call. = FALSE)
@@ -89,6 +112,14 @@ nirs4all_sample_augmentation <- function(method, params = list(), variation_scop
       length(variation_scope) != 1L || is.na(variation_scope) ||
       !(variation_scope %in% c("batch", "sample")))
     stop("variation_scope must be \"batch\" or \"sample\"", call. = FALSE)
+  if (mixed) {
+    if ("return_lineage" %in% names(params))
+      stop("a supervised mixture always requests the n4m lineage: do not set return_lineage",
+           call. = FALSE)
+    if (!identical(variation_scope, "batch"))
+      stop("a supervised mixture needs variation_scope = \"batch\": one draw mixes ",
+           "the whole training batch", call. = FALSE)
+  }
   if (!is.numeric(count) || length(count) != 1L || is.na(count) || count != 1)
     stop("only count = 1 is supported", call. = FALSE)
   if (!identical(selection, "all"))
@@ -146,6 +177,43 @@ nirs4all_sample_augment_training <- function(X, y, augmentations) {
     if (!is.null(spec$axis) && length(spec$axis) != ncol(X))
       stop("augmentation axis length differs from the number of features", call. = FALSE)
     seed <- spec$params$seed
+    if (.nirs4all_supervised_mixture(spec)) {
+      if (length(augmentations) != 1L)
+        stop("a supervised mixture must be the only augmentation of its pipeline",
+             call. = FALSE)
+      if (!is.numeric(base_y) || is.matrix(base_y) || length(base_y) != n ||
+          anyNA(base_y) || any(!is.finite(base_y)))
+        stop("a supervised mixture mixes numeric regression targets: one finite value ",
+             "per training row is required", call. = FALSE)
+      mixture <- n4m::n4m_augment(.nirs4all_sample_augmenter(spec, return_lineage = TRUE),
+                                  unname(base_X), y = unname(as.double(base_y)))
+      generated <- mixture$X
+      partners <- mixture$lineage$partner_indices
+      weights <- mixture$lineage$primary_weights
+      if (!is.matrix(generated) || !is.numeric(generated) ||
+          !identical(dim(generated), dim(base_X)) || any(!is.finite(generated)) ||
+          !is.numeric(mixture$Y) || length(mixture$Y) != n || any(!is.finite(mixture$Y)))
+        stop("n4m mixture returned rows or targets of another shape or non-finite values",
+             call. = FALSE)
+      if (!is.numeric(partners) || length(partners) != n || anyNA(partners) ||
+          any(partners != floor(partners)) || any(partners < 1 | partners > n) ||
+          !is.numeric(weights) || length(weights) != n || any(!is.finite(weights)))
+        stop("n4m mixture returned no partner row and weight for every training row",
+             call. = FALSE)
+      sample_ids <- if (is.null(ids)) NULL else paste0(ids, "::augmentation:", step)
+      dimnames(generated) <- list(sample_ids, colnames(base_X))
+      out_X[[length(out_X) + 1L]] <- generated
+      out_y <- c(out_y, as.vector(mixture$Y))
+      lineage[[step]] <- list(step = step, method = spec$method,
+                              variation_scope = spec$variation_scope, targets = "mixed",
+                              sample_ids = sample_ids, origin_ids = ids,
+                              origin_rows = seq_len(n), seeds = rep(seed, n),
+                              partner_ids = if (is.null(ids)) NULL else ids[partners],
+                              partner_rows = as.integer(partners),
+                              primary_weights = as.vector(weights),
+                              y = as.vector(mixture$Y))
+      next
+    }
     if (identical(spec$variation_scope, "batch")) {
       generated <- n4m::n4m_augment(.nirs4all_sample_augmenter(spec), unname(base_X),
                                     axis = spec$axis)

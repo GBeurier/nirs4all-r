@@ -479,6 +479,9 @@ nirs4all_embedded_snv_savgol <- function(pipeline) {
 #'   `augmentation_lineage` holds, per specification, the generated
 #'   `sample_ids` (`<origin>::augmentation:<step>`, `NULL` when `X` has no
 #'   row names), their `origin_ids` and `origin_rows`, and the n4m `seeds`.
+#'   A supervised mixture also records `targets = "mixed"`, the second
+#'   parents (`partner_ids`, `partner_rows`), the n4m `primary_weights` and
+#'   the mixed targets `y` the learner received.
 #' @export
 nirs4all_fit <- function(pipeline, X, y = NULL,
                          preprocessing = c("legacy", "native_n4mp")) {
