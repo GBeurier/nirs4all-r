@@ -7,7 +7,7 @@
 \arguments{
 \item{splitter}{A \code{nirs4all_native_splitter()} specification.}
 \item{X}{Finite numeric samples-by-features matrix.}
-\item{y}{Finite numeric target vector for target-aware kinds.}
+\item{y}{Finite numeric targets for target-aware kinds: a vector (one target) or a samples-by-targets matrix whose row names, if any, equal \code{sample_ids}. The matrix is passed to n4m unchanged. SPXY, SPXY fold and grouped SPXY fold accept several target columns; n4m refuses more than one column for the binned and circular kinds.}
 \item{sample_ids}{Optional unique sample IDs aligned with \code{X}.}
 \item{group_ids}{Aligned character/factor group labels for group fold kinds only.}
 \item{fold}{One-based fold number for fold kinds.}

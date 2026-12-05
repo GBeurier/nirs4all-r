@@ -1,5 +1,14 @@
 # nirs4all (development version)
 
+- `nirs4all_native_split()` accepts a samples-by-targets numeric matrix `y`
+  for the target-aware kinds, alongside the existing vector. Its row names,
+  if any, must equal `sample_ids`; the matrix is passed to
+  `n4m::n4m_splitter_run()` unchanged, so SPXY, SPXY fold and grouped SPXY
+  fold split on several target columns. n4m decides which kinds accept
+  several columns and refuses more than one for KBins, binned stratified
+  group folds and systematic circular splits. Vector `y`, the one-column
+  case, the returned one-based native index order and the sample IDs are
+  unchanged. `nirs4all_dag_cv_refit_predict()` still takes one target.
 - Add `nirs4all_preprocess(object, X)`, which returns the matrix the learner
   of a fitted pipeline receives for `X`. It delegates to the owner of the
   fitted state (n4m's role-pipeline transform, or the fitted legacy or native
