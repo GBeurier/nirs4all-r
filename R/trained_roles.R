@@ -51,13 +51,27 @@ nirs4all_role_steps <- function(pipeline) {
 #'   any unit it requires, and the unit of typed feature names, must equal
 #'   `axis_unit`. The result is stored as `spectral_axis` in the fitted
 #'   pipeline.
-#' @return A fitted pipeline.
+#' @param sample_ids Optional unique, non-empty sample IDs of the rows of `X`,
+#'   in row order; defaults to the row names of `X` when it has them. They
+#'   label the calibration keep mask of the fit (see
+#'   [nirs4all_calibration_retention()]).
+#' @return A fitted pipeline. A recipe of sample filters only (a retention
+#'   recipe) fits with no model: its result is
+#'   [nirs4all_calibration_retention()], and it neither predicts nor exports.
 #' @export
-nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list(), axis_unit = NULL) {
+nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list(), axis_unit = NULL,
+                                     sample_ids = NULL) {
   definition <- nirs4all_load_pipeline(recipe)
   pipeline <- n4m::n4m_role_pipeline(nirs4all_role_steps(definition$pipeline))
   if (!is.list(fit_inputs)) stop("fit_inputs must be a named list", call. = FALSE)
+  if (is.null(sample_ids) && !is.null(rownames(X))) sample_ids <- rownames(X)
   X <- nirs4all_matrix(X, allow_missing = TRUE)
+  if (!is.null(sample_ids)) {
+    if (!is.character(sample_ids) || length(sample_ids) != nrow(X) || anyNA(sample_ids) ||
+        any(!nzchar(sample_ids)) || anyDuplicated(sample_ids))
+      stop("sample_ids must be one unique, non-empty string per row of X", call. = FALSE)
+    sample_ids <- unname(sample_ids)
+  }
   declared <- NULL
   if (!is.null(fit_inputs$axis)) {
     if (is.null(axis_unit))
@@ -81,6 +95,7 @@ nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list(), axis_uni
   fitted <- do.call(n4m::n4m_estimator_fit,
                     c(list(object = pipeline, X = X, y = y), fit_inputs))
   fitted <- nirs4all_role_fitted(definition, fitted)
+  fitted$fit_sample_ids <- sample_ids
   if (!is.null(declared))
     fitted$spectral_axis <- nirs4all_spectral_axis_of(fitted, declared, declared$unit)
   fitted
@@ -89,20 +104,57 @@ nirs4all_fit_role_recipe <- function(recipe, X, y, fit_inputs = list(), axis_uni
 nirs4all_role_fitted <- function(definition, pipeline) {
   steps <- n4m::n4m_role_pipeline_steps(pipeline)
   classification <- identical(steps$role[nrow(steps)], "classifier")
+  retention <- all(steps$role == "sample_filter")
   info <- n4m::n4m_role_pipeline_info(pipeline)
   classes <- if (classification) as.character(info$classes)
   structure(list(
     recipe = list(pipeline = definition$pipeline), role_pipeline = pipeline,
     learner = NULL, state = NULL, steps = list(), step_states = list(),
     preprocessing_owner = "n4m_roles",
-    task = if (classification) "classification" else "regression",
+    task = if (retention) "retention" else if (classification) "classification" else "regression",
     classes = classes, n_features = as.integer(info$n_features),
     feature_names = info$feature_names),
     class = "nirs4all_fitted")
 }
 
+.nirs4all_retention_only <- paste0(
+  "the recipe holds sample filters only (a retention recipe): it keeps no fitted state, ",
+  "has no v8 envelope and no prediction; its result is nirs4all_calibration_retention()")
+
+#' Calibration keep mask of a role recipe fit
+#'
+#' The typed `calibration-keep-mask` result of [nirs4all_fit_role_recipe()],
+#' input partition `fit`: which sample filters of the recipe kept each
+#' calibration row. The flags are the n4m role-pipeline fit keep mask (n4m
+#' ABI 2.27) of that very fit, labelled with the fit sample IDs by row; they
+#' cover the rows given to the fit only, never held-out rows. A recipe of
+#' sample filters only has this result and no model.
+#' @param object A pipeline fitted by [nirs4all_fit_role_recipe()] with
+#'   sample IDs. A pipeline fitted without them, or imported from an envelope
+#'   (the mask is a fact of the fit, not of the N4ME states), is refused.
+#' @return A list with `name` (`"calibration-keep-mask"`), `input_partition`
+#'   (`"fit"`), `sample_ids` (the fit sample IDs in fit order), `values` (one
+#'   logical per ID) and `retained_ids` (the kept IDs in fit order).
+#' @export
+nirs4all_calibration_retention <- function(object) {
+  if (!inherits(object, "nirs4all_fitted") || !identical(object$preprocessing_owner, "n4m_roles"))
+    stop("calibration retention reads an n4m role recipe fit", call. = FALSE)
+  ids <- object$fit_sample_ids
+  if (is.null(ids))
+    stop(paste0("calibration retention labels the n4m fit keep mask with the fit sample IDs; ",
+                "this pipeline was fitted without sample_ids or imported from an envelope"),
+         call. = FALSE)
+  values <- n4m::n4m_role_pipeline_fit_keep_mask(object$role_pipeline)
+  if (!is.logical(values) || length(values) != length(ids) || anyNA(values))
+    stop(sprintf("n4m returned %d keep-mask entries for %d fit rows", length(values),
+                 length(ids)), call. = FALSE)
+  list(name = "calibration-keep-mask", input_partition = "fit", sample_ids = ids,
+       values = values, retained_ids = ids[values])
+}
+
 # Class labels, a numeric vector (one response) or a matrix (several).
 nirs4all_role_predict <- function(object, X) {
+  if (identical(object$task, "retention")) stop(.nirs4all_retention_only, call. = FALSE)
   out <- stats::predict(object$role_pipeline, X)
   if (identical(object$task, "classification"))
     return(factor(as.character(out), levels = object$classes))
@@ -110,6 +162,7 @@ nirs4all_role_predict <- function(object, X) {
 }
 
 nirs4all_export_trained_roles <- function(object, file, allow_training_rows) {
+  if (identical(object$task, "retention")) stop(.nirs4all_retention_only, call. = FALSE)
   steps <- n4m::n4m_role_pipeline_steps(object$role_pipeline)
   retained <- steps$method_id[steps$contains_training_rows]
   if (length(retained) && !isTRUE(allow_training_rows))

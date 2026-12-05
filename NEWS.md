@@ -1,5 +1,14 @@
 # nirs4all (development version)
 
+- `nirs4all_calibration_retention()` returns the `calibration-keep-mask`
+  result of a role recipe fit (input partition `fit`): the fit sample IDs,
+  one logical per ID and the retained IDs. The flags are the n4m role-pipeline
+  fit keep mask (n4m ABI 2.27) of that very fit. `nirs4all_fit_role_recipe()`
+  gains `sample_ids` (default: the row names of `X`). A recipe of sample
+  filters only (a retention recipe) fits with no model; its prediction and
+  export are refused. Retention needs the n4m build with
+  `n4m_role_pipeline_fit_keep_mask()`; it is refused for a fit without sample
+  IDs and for a pipeline imported from an envelope.
 - `nirs4all_external_transform()` adds the Kubelka-Munk profiles
   `mdatools.prep.ref2km` (`mdatools::prep.ref2km()` on every matrix) and
   `mdatools.prep.ref2km.uniroot_inverse`, a versioned composite of
