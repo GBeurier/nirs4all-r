@@ -272,7 +272,17 @@ nirs4all_dag_cv_refit_predict <- function(
     }
     params$preprocessing <- if (split_steps) list() else
       lapply(value$steps, nirs4all_dag_step_spec)
-    params$augmentations <- lapply(value$augmentations, unclass)
+    params$augmentations <- lapply(value$augmentations, function(spec) {
+      if (!inherits(spec, "nirs4all_sample_augmentation")) return(unclass(spec))
+      # The exact R parameter types travel in the fingerprinted sidecar; the
+      # DSL names the method, scope and seed it attests.
+      spec_bytes <- serialize(unclass(spec), NULL, version = 3L)
+      key <- digest::digest(spec_bytes, algo = "sha256", serialize = FALSE)
+      model_specs[[key]] <<- spec_bytes
+      list(sample_augmentation = list(method = spec$method,
+        variation_scope = spec$variation_scope, count = spec$count,
+        selection = spec$selection, seed = spec$params$seed, spec_key = key))
+    })
     params
   })
   transform_steps <- if (split_steps) lapply(seq_along(pipelines[[1L]]$steps),

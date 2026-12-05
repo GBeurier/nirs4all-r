@@ -261,6 +261,19 @@ augmentations_from_task <- function(task) {
   if (is.null(specs)) return(list())
   if (!is.list(specs)) stop("DAG native augmentations must be a list")
   lapply(specs, function(spec) {
+    if (is.list(spec) && identical(names(spec), "sample_augmentation")) {
+      attested <- spec$sample_augmentation
+      sample <- nirs4all:::nirs4all_sample_augmentation_verified(
+        model_spec_from_task(list(spec_key = attested$spec_key)))
+      if (!identical(attested$method, sample$method) ||
+          !identical(attested$variation_scope, sample$variation_scope) ||
+          !identical(as.numeric(attested$count), as.numeric(sample$count)) ||
+          !identical(attested$selection, sample$selection) ||
+          !identical(if (is.null(attested$seed)) NULL else as.numeric(attested$seed),
+                     sample$params$seed))
+        stop("DAG sample augmentation differs from its R specification")
+      return(sample)
+    }
     if (!is.list(spec) ||
         !identical(sort(names(spec)), c("kind", "params", "seed")))
       stop("invalid DAG native augmentation specification")

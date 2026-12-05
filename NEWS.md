@@ -1,5 +1,29 @@
 # nirs4all (development version)
 
+- Add `nirs4all_sample_augmentation()`, a training-only sample augmentation
+  with any single-parent n4m augmenter (the n4m catalog augmenters that take
+  no target, 37 at Methods 1.6.0). Each training row gets one generated row,
+  appended after the training rows, that keeps its origin and inherits the
+  origin's target. `nirs4all_fit()` records the generated sample IDs
+  (`<origin>::augmentation:<step>`), origins and seeds in
+  `augmentation_lineage`. n4m supplies the method list, parameters and axis
+  requirement (manifest), validates the parameters (constructor) and computes
+  the rows (`n4m::n4m_augment()`); R draws no random number and converts no
+  coordinate. The seed is required, and `variation_scope` must be given:
+  `"batch"` is one n4m call over all training rows with the seed, `"sample"`
+  augments row `i` alone with `seed + i - 1`. Only `count = 1` and
+  `selection = "all"` are supported. An augmenter that needs a spectral axis
+  takes it in nanometres through `axis`/`axis_unit`. Prediction rows are
+  never augmented. Mixup and LocalMixup are refused (two parents and a mixed
+  target need a joint lineage contract), as are a portable export of such a
+  pipeline and a pipeline that mixes these specifications with
+  `nirs4all_native_augmentation()`, which is unchanged.
+- `nirs4all_dag_cv_refit_predict()` carries a sample augmentation to the R
+  model node as a fingerprinted R sidecar, named in the DSL by method, scope
+  and seed. The augmentation runs in the R controller on each fold's training
+  rows, so generated rows never reach validation rows. DAG-ML and
+  dag-ml-data do not yet register the generated rows: native DAG execution of
+  n4m augmenters is not available.
 - `nirs4all_native_split()` accepts a samples-by-targets numeric matrix `y`
   for the target-aware kinds, alongside the existing vector. Its row names,
   if any, must equal `sample_ids`; the matrix is passed to

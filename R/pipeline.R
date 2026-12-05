@@ -261,9 +261,12 @@ nirs4all_concat <- function(branches) {
 
 #' Define an R pipeline
 #' @param steps List of preprocessing steps, applied in order.
-#' @param augmentations Optional ordered list of seeded
-#'   [nirs4all_native_augmentation()] specifications. Applied only to
-#'   training X during fit, before preprocessing; never to Y or prediction X.
+#' @param augmentations Optional ordered list of seeded training-only
+#'   augmentations, applied during fit before preprocessing and never to
+#'   prediction X: either [nirs4all_native_augmentation()] specifications,
+#'   which replace training X in place, or [nirs4all_sample_augmentation()]
+#'   specifications, which append generated rows with their origin and
+#'   inherited target. The two kinds cannot be mixed.
 #' @param learner One controller from [nirs4all_pls()], [nirs4all_lm()],
 #'   [nirs4all_ranger()] or [nirs4all_controller()].
 #' @export
@@ -276,11 +279,11 @@ nirs4all_pipeline <- function(steps = list(), learner = nirs4all_pls(),
     stop("steps must be a list of nirs4all preprocessing steps", call. = FALSE)
   if (!inherits(learner, "nirs4all_controller"))
     stop("learner must be a nirs4all controller", call. = FALSE)
-  if (!is.list(augmentations) || !all(vapply(augmentations, inherits,
-                                           logical(1),
-                                           "nirs4all_native_augmentation")))
-    stop("augmentations must be native training-only augmentation specifications",
-         call. = FALSE)
+  if (!is.list(augmentations) ||
+      !(all(vapply(augmentations, inherits, logical(1), "nirs4all_native_augmentation")) ||
+        all(vapply(augmentations, inherits, logical(1), "nirs4all_sample_augmentation"))))
+    stop(paste("augmentations must be native training-only augmentation specifications",
+               "of one kind: in-place or sample augmentation"), call. = FALSE)
   structure(list(steps = steps, learner = learner,
                  augmentations = augmentations), class = "nirs4all_pipeline")
 }
@@ -471,6 +474,11 @@ nirs4all_embedded_snv_savgol <- function(pipeline) {
 #'   `"native_n4mp"` fits a bounded, linear native N4MP chain for portable
 #'   regression. Unsupported step semantics are rejected.
 #' @return Fitted pipeline. Use [nirs4all_predict()] or [nirs4all_save()].
+#'   With [nirs4all_sample_augmentation()] specifications, the learner is fitted
+#'   on the training rows followed by the generated rows, and
+#'   `augmentation_lineage` holds, per specification, the generated
+#'   `sample_ids` (`<origin>::augmentation:<step>`, `NULL` when `X` has no
+#'   row names), their `origin_ids` and `origin_rows`, and the n4m `seeds`.
 #' @export
 nirs4all_fit <- function(pipeline, X, y = NULL,
                          preprocessing = c("legacy", "native_n4mp")) {
@@ -525,8 +533,15 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
   if (di_pls && length(pipeline$augmentations))
     stop("DI-PLS cannot augment source X without a qualified target-domain policy",
          call. = FALSE)
-  if (length(pipeline$augmentations))
+  lineage <- NULL
+  if (nirs4all_sample_augmented(pipeline)) {
+    augmented <- nirs4all_sample_augment_training(X, y, pipeline$augmentations)
+    X <- augmented$X
+    y <- augmented$y
+    lineage <- augmented$lineage
+  } else if (length(pipeline$augmentations)) {
     X <- nirs4all_augment_training(X, pipeline$augmentations)
+  }
   embedded <- if (identical(task, "regression") &&
                   identical(preprocessing, "legacy"))
     nirs4all_embedded_snv_savgol(pipeline) else NULL
@@ -560,6 +575,7 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
   }
   structure(list(steps = pipeline$steps, learner = pipeline$learner,
                  augmentations = pipeline$augmentations,
+                 augmentation_lineage = lineage,
                  state = state, step_states = states,
                  native_preprocessing = if (identical(owner, "native_n4mp"))
                    native_preprocessing else NULL,

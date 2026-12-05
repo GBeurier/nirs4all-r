@@ -14,9 +14,11 @@ nirs4all_savgol(window_length, polyorder = 2L, deriv = 0L,
 \arguments{
 \item{steps}{List of preprocessing steps.}
 \item{learner}{Learner controller.}
-\item{augmentations}{Ordered \code{nirs4all_native_augmentation()}
-specifications applied to training X only, before preprocessing. Y and
-prediction X are never augmented.}
+\item{augmentations}{Ordered training-only augmentations of one kind,
+applied during fit before preprocessing and never to prediction X:
+\code{nirs4all_native_augmentation()} specifications replace training X in
+place; \code{\link{nirs4all_sample_augmentation}()} specifications append
+generated rows with their origin and inherited target.}
 \item{ddof}{Degrees-of-freedom correction for row standard deviation.}
 \item{with_mean}{Center each row before SNV scaling.}
 \item{with_std}{Scale each row by standard deviation.}

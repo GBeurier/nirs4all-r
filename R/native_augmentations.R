@@ -42,6 +42,8 @@ nirs4all_native_augmentation <- function(kind, params = numeric(), seed = 0) {
 # Closed Level-1 wire node. The positional values and explicit seed are shared
 # with n4m's C ABI; neither R defaults nor an R RNG state cross this boundary.
 nirs4all_portable_augmentation_node <- function(spec) {
+  if (inherits(spec, "nirs4all_sample_augmentation"))
+    stop("sample augmentation has no portable train_augmentation node", call. = FALSE)
   verified <- nirs4all_native_augmentation(spec$kind, spec$params, spec$seed)
   list(train_augmentation = list(class = "n4m.NativeXAugmentation",
     params = list(kind = verified$kind, values = as.list(verified$params),
