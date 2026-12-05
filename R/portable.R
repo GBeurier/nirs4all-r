@@ -350,7 +350,8 @@ nirs4all_export_pipeline <- function(pipeline, format = c("json", "yaml"),
         stop(paste("external R package transforms export only as top-level steps",
                    "of scope = \"r_native\" recipes"), call. = FALSE)
       return(list(class = .nirs4all_external_transform_profiles[[step$profile]]$recipe_class,
-                  params = structure(list(), names = character())))
+                  params = if (length(step$params)) step$params else
+                    structure(list(), names = character())))
     }
     if (identical(step$kind, "snv")) {
       if (!identical(step$ddof, 0L) || !identical(step$with_mean, TRUE) ||
@@ -718,10 +719,13 @@ nirs4all_portable_parse_source <- function(source, r_native = FALSE) {
           stop(sprintf(paste("R package transform '%s' is not a cross-language step;",
                              "read it with nirs4all_r_pipeline_from_recipe()"), class_name),
                call. = FALSE)
-        nirs4all_portable_allowed_params(params, character(), class_name)
+        profile <- names(.nirs4all_external_recipe_classes())[
+          match(class_name, .nirs4all_external_recipe_classes())]
+        nirs4all_portable_allowed_params(params,
+          names(.nirs4all_external_transform_profiles[[profile]]$params), class_name)
+        # nirs4all_external_transform() validates the closed parameter values.
         preprocessing[[length(preprocessing) + 1L]] <- list(type = "ExternalTransform",
-          params = list(profile = names(.nirs4all_external_recipe_classes())[
-            match(class_name, .nirs4all_external_recipe_classes())]))
+          params = c(list(profile = profile), params))
       } else {
         stop(sprintf("unsupported portable class: %s", class_name), call. = FALSE)
       }

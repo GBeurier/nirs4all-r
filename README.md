@@ -305,15 +305,18 @@ The default cross-language export remains restricted to qualified n4m recipes.
 
 ### External R package transforms
 
-`nirs4all_external_transform(profile)` runs an installed third-party R
+`nirs4all_external_transform(profile, ...)` runs an installed third-party R
 package function as a pipeline step. The registry is closed; recipes and
-fitted pipelines carry only the profile name, never R code, and nothing is
-installed or evaluated. The package computes every value:
+fitted pipelines carry only the profile name and its closed parameters, never
+R code, and nothing is installed or evaluated. The package computes every
+value:
 
 | profile | package call | fitting role | same role in n4m |
 |---|---|---|---|
 | `prospectr.standardNormalVariate` | `prospectr::standardNormalVariate(X)` on each matrix | none (row-wise) | `nirs4all_snv(ddof = 1L)` |
 | `prospectr.msc` | `prospectr::msc(X_train)`; later rows `prospectr::msc(X, ref_spectrum = reference)` | reference `colMeans(X_train)` from prospectr's default | `nirs4all_msc()` |
+| `mdatools.prep.ref2km` (`reflectance_unit = "fraction"` or `"percent"`) | `mdatools::prep.ref2km(R)` on each matrix, `R = X` or `X / 100` | none (elementwise) | n4m `KubelkaMunk` while its `epsilon` clamp is inactive |
+| `mdatools.prep.ref2km.uniroot_inverse` (`reflectance_unit`) | per value F, `stats::uniroot` of `mdatools::prep.ref2km(R) - F` on `[sqrt(.Machine$double.xmin), 1]`, `tol = 1e-16`; percent multiplies the root by 100 | none (elementwise) | n4m `FromKubelkaMunk` (closed form) |
 
 ```r
 pipeline <- nirs4all_pipeline(list(nirs4all_external_transform("prospectr.msc")),
@@ -323,11 +326,25 @@ predict(fitted, X_test)                               # prospectr::msc(X_test, r
 recipe <- nirs4all_export_pipeline(pipeline, scope = "r_native")  # class "r.prospectr.msc"
 ```
 
-`prospectr` is a suggested package. The fitted step records the prospectr
-version and refuses to transform with another installed version. Exactly
-constant rows are refused before the call: prospectr returns NaN for them
-(SNV) or a roundoff-dependent value (MSC), and n4m returns zeros (SNV) or
-refuses (MSC), so the two implementations do not share a defined result there.
+`prospectr` and `mdatools` are suggested packages. The fitted step records the
+package version (and the R version for the `stats::uniroot` solver of the
+versioned composite inverse) and refuses to transform with another installed
+version. Exactly constant rows are refused before the prospectr calls:
+prospectr returns NaN for them (SNV) or a roundoff-dependent value (MSC), and
+n4m returns zeros (SNV) or refuses (MSC), so the two implementations do not
+share a defined result there. The Kubelka-Munk profiles refuse values outside
+their domains instead of clamping or coercing them: reflectance outside (0, 1]
+as a fraction or (0, 100] percent for the forward transform, and negative
+Kubelka-Munk values, values above the one at the lower bracket end and
+unconverged solves for the inverse. The n4m `KubelkaMunk` role clamps
+reflectance to `[epsilon, 1 - epsilon]`, so it agrees with
+`mdatools::prep.ref2km` only where that clamp is inactive.
+
+```r
+km <- nirs4all_external_transform("mdatools.prep.ref2km", reflectance_unit = "percent")
+# recipe step: {"class": "r.mdatools.prep.ref2km", "params": {"reflectance_unit": "percent"}}
+```
+
 The steps run in `nirs4all_fit()` and in `nirs4all_dag_cv_refit_predict()`,
 where DAG-ML schedules the folds and the R adapter fits the step on each
 fold's training rows. Only top-level steps of `scope = "r_native"` recipes

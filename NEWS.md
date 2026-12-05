@@ -1,5 +1,19 @@
 # nirs4all (development version)
 
+- `nirs4all_external_transform()` adds the Kubelka-Munk profiles
+  `mdatools.prep.ref2km` (`mdatools::prep.ref2km()` on every matrix) and
+  `mdatools.prep.ref2km.uniroot_inverse`, a versioned composite of
+  `stats::uniroot()` over the same stock `mdatools::prep.ref2km()` (one solve
+  per value on `[sqrt(.Machine$double.xmin), 1]`, `tol = 1e-16`; the Methods
+  reference path). Both require `reflectance_unit = "fraction"` or `"percent"`:
+  percent input is divided by 100 before the forward call and the inverse root
+  is multiplied by 100. Profiles now declare a closed parameter schema;
+  `scope = "r_native"` recipes and the DAG adapter carry the parameters. Values
+  outside the reflectance or Kubelka-Munk domain, a solve without a root in the
+  bracket and an unconverged solve are refused with the exact domain; nothing
+  is clamped (unlike the n4m `KubelkaMunk` `epsilon`). The fitted composite
+  records both the mdatools and the R (`stats`) version. The prospectr profiles
+  are unchanged. `mdatools` is suggested, not imported.
 - `nirs4all_external_transform()` adds named external R package transform
   steps. The closed registry has `prospectr.standardNormalVariate`
   (`prospectr::standardNormalVariate()` on every matrix, the n4m SNV role with

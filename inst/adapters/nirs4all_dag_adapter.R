@@ -252,8 +252,10 @@ steps_from_task <- function(task) {
         cval = as.numeric(spec$cval)),
       concat = nirs4all_concat(lapply(spec$branches, function(branch)
         lapply(branch, step_from_spec))),
-      # Only a registered profile name crosses the DAG wire.
-      external_transform = nirs4all_external_transform(spec$profile),
+      # Only a registered profile name and its closed parameters cross the
+      # DAG wire; the constructor validates both.
+      external_transform = do.call(nirs4all_external_transform,
+        c(list(spec$profile), spec$params)),
       stop(paste("unsupported preprocessing step:", spec$kind)))
   }
   lapply(specs, step_from_spec)
