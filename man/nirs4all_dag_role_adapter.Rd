@@ -4,7 +4,7 @@
 \usage{
 nirs4all_dag_role_adapter(sources, operators, controller_manifest,
   trusted_manifest, targets = NULL, target_names = "y", allow_fit = FALSE,
-  workdir = tempfile("nirs4all-role-adapter-"))
+  workdir = tempfile("nirs4all-role-adapter-"), classification = NULL)
 }
 \arguments{
 \item{sources}{Named list of numeric source tables, each with a finite matrix
@@ -23,6 +23,13 @@ Must equal \code{controller_manifest}; a package cannot supply its own trust.}
 \item{allow_fit}{Explicitly allow FIT_CV/REFIT; defaults to FALSE. A replay
 adapter must receive no target values.}
 \item{workdir}{New or empty local directory for the adapter config and launcher.}
+\item{classification}{Optional classification declaration: a list with
+\code{class_labels}, the ordered class vocabulary (class id \code{i} names
+\code{class_labels[i + 1]}), and \code{prediction_ports}, the auxiliary
+prediction ports of the DSL model step (\code{"probabilities"},
+\code{"decision_scores"}). The terminal Methods step must then be a
+classifier and targets one column of those integral class ids. Without it the
+controller accepts regressors only.}
 }
 \value{List with executable \code{adapter}, \code{manifest}, \code{workdir}
 and \code{audit_path} containing lifecycle metadata.}
@@ -45,7 +52,17 @@ and independently resolved ordered feature names. Native pointers are
 released on success, worker close and failure, using the upstream n4m R
 finalizer. Only locally trusted RDS configs are read.
 
-The numeric regression profile excludes raw N-D encoders, classification,
+A declared classification fits the Methods classifier on the class ids and
+requires its fitted classes to be exactly \code{0..k-1}. Predictions carry the
+Methods class ids on the scored \code{oof} port and, for each declared
+auxiliary port, one Methods column per class id named
+\code{<target>:<label>} in vocabulary order. Class ids are never re-encoded.
+The RAW wrapper is then \code{dagml.methods.classification.v1}: the regression
+fields plus the ordered \code{class_labels}, which hydration requires to
+equal the declared vocabulary. A PREDICT view that lists no rows selects every
+row of its named source, in source order.
+
+The numeric profile excludes raw N-D encoders,
 generated-view consumption attestations, custom losses, residual targets,
 additional FIT_CV test streams and nonuniform fit influence. It currently
 requires a POSIX shell. Existing matrix/N4MM APIs are separate and unchanged.}

@@ -1,5 +1,17 @@
 # nirs4all (development version)
 
+- `nirs4all_dag_role_adapter()` accepts a `classification` declaration
+  (ordered `class_labels` and the auxiliary `prediction_ports`
+  `probabilities`/`decision_scores`) for a terminal n4m classifier. Targets
+  are the class ids `0..k-1`; the scored `oof` port carries the n4m class ids
+  and each auxiliary port one n4m column per class id. The RAW wrapper
+  `dagml.methods.classification.v1` binds the ordered vocabulary, and
+  hydration refuses another order. The regression path is unchanged. The
+  controller now reads the planned `params` by exact name (a plan without
+  `params` no longer partially matches `params_fingerprint`), and a PREDICT
+  view without listed rows selects every row of its named source, as the
+  DAG-ML Octave and Python controllers do. Archive V2 does not yet accept the
+  classification wrapper.
 - Add `nirs4all_sample_augmentation()`, a training-only sample augmentation
   with any single-parent n4m augmenter (the n4m catalog augmenters that take
   no target, 37 at Methods 1.6.0). Each training row gets one generated row,
