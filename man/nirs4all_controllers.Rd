@@ -8,7 +8,8 @@
 \title{Define learner controllers}
 \description{Provides an n4m PLS controller, base-R linear-model controller, optional ranger classification and regression controllers, a glmnet regression controller, and a custom-controller constructor. Only the n4m fitted model has a cross-language N4MM representation.}
 \usage{
-nirs4all_controller(fit, predict, name, task = "regression", predict_proba = NULL)
+nirs4all_controller(fit, predict, name, task = "regression", predict_proba = NULL,
+                    allow_missing = FALSE)
 nirs4all_pls(n_components = 2L, algo = "pls_simpls",
              center_x = TRUE, scale_x = TRUE,
              center_y = TRUE, scale_y = TRUE)
@@ -23,6 +24,10 @@ nirs4all_glmnet(lambda, alpha = 1, standardize = TRUE)
 \item{name}{Non-empty controller label.}
 \item{task}{Regression or classification task kind.}
 \item{predict_proba}{Optional function of fitted state and transformed X returning a class probability matrix.}
+\item{allow_missing}{Whether the controller accepts \code{NA} and \code{NaN}
+feature values in a local pipeline without preprocessing or augmentation.
+The controller receives the original missing values. Infinite feature values,
+missing targets and invalid predictions are refused.}
 \item{n_components}{Positive PLS component count.}
 \item{algo}{n4m PLS solver name.}
 \item{center_x,scale_x,center_y,scale_y}{Native n4m centering and scaling flags.}

@@ -1,5 +1,11 @@
 # nirs4all (development version)
 
+- Custom local controllers can opt in to receiving missing feature values with
+  `nirs4all_controller(..., allow_missing = TRUE)` in pipelines with no
+  preprocessing or augmentation. Fit, retrain and prediction preserve
+  `NA` and `NaN` for the controller. Infinite feature values and missing
+  targets are rejected.
+
 - `nirs4all_fit_role_recipe()` and `nirs4all_preprocess()` gain
   `row_inputs = list(external_parameter = list(sample_ids, values))`: the
   measured D of EPO (n4m ABI 2.28), keyed by sample ID. The IDs must equal the

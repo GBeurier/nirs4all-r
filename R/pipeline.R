@@ -302,6 +302,11 @@ nirs4all_matrix <- function(X, n_features = NULL, allow_missing = FALSE) {
   X
 }
 
+nirs4all_controller_accepts_missing <- function(pipeline) {
+  isTRUE(pipeline$learner$allow_missing) && !length(pipeline$steps) &&
+    !length(pipeline$augmentations)
+}
+
 nirs4all_concat_matrices <- function(matrices) {
   if (!is.list(matrices) || length(matrices) < 2L ||
       is.null(names(matrices)) || anyDuplicated(names(matrices)))
@@ -502,7 +507,8 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
     y <- X$y
     X <- X$X
   }
-  X <- nirs4all_matrix(X)
+  X <- nirs4all_matrix(X, allow_missing = identical(preprocessing, "legacy") &&
+                          nirs4all_controller_accepts_missing(pipeline))
   task <- pipeline$learner$task
   if (is.null(task)) task <- "regression"
   if (identical(task, "classification")) {
@@ -622,7 +628,8 @@ nirs4all_retrain <- function(object, X, y = NULL, fit_inputs = list(), axis_unit
     stop("object must be a fitted nirs4all pipeline", call. = FALSE)
   input <- if (inherits(X, "nirs4all_dataset")) X$X else X
   role_pipeline <- identical(object$preprocessing_owner, "n4m_roles")
-  input <- nirs4all_matrix(input, object$n_features, allow_missing = role_pipeline)
+  input <- nirs4all_matrix(input, object$n_features,
+    allow_missing = role_pipeline || nirs4all_controller_accepts_missing(object))
   if (!is.null(object$feature_names) &&
       !identical(colnames(input), object$feature_names))
     stop("X feature names or order differ from training", call. = FALSE)
@@ -659,7 +666,8 @@ nirs4all_predict <- function(object, X) {
   # n4m checks the width and column names of a role pipeline.
   if (identical(object$preprocessing_owner, "n4m_roles"))
     return(nirs4all_role_predict(object, nirs4all_matrix(X, allow_missing = TRUE)))
-  X <- nirs4all_matrix(X, object$n_features)
+  X <- nirs4all_matrix(X, object$n_features,
+    allow_missing = nirs4all_controller_accepts_missing(object))
   out <- object$learner$predict(object$state, nirs4all_learner_input(object, X))
   if (identical(object$task, "classification")) {
     if (!is.factor(out) || length(out) != nrow(X) || anyNA(out) ||
@@ -738,7 +746,8 @@ nirs4all_preprocess <- function(object, X, sample_ids = NULL, row_inputs = list(
   if (identical(object$preprocessing_owner, "embedded_methods"))
     stop(paste("the preprocessing of this pipeline runs inside its native model,",
                "which exposes no preprocessing output"), call. = FALSE)
-  nirs4all_learner_input(object, nirs4all_matrix(X, object$n_features))
+  nirs4all_learner_input(object, nirs4all_matrix(X, object$n_features,
+    allow_missing = nirs4all_controller_accepts_missing(object)))
 }
 
 #' Predict class probabilities from a fitted classifier
@@ -760,7 +769,8 @@ nirs4all_predict_proba <- function(object, X) {
     X <- nirs4all_matrix(X)
     out <- stats::predict(object$role_pipeline, X, type = "prob")
   } else {
-    X <- nirs4all_matrix(X, object$n_features)
+    X <- nirs4all_matrix(X, object$n_features,
+      allow_missing = nirs4all_controller_accepts_missing(object))
     if (!is.null(object$feature_names) && !identical(colnames(X), object$feature_names))
       stop("X feature names or order differ from training", call. = FALSE)
     transformed <- nirs4all_transform(X, object$steps, object$step_states)

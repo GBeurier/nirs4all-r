@@ -55,3 +55,34 @@ for (case in names(wrong)) {
 }
 # A target matrix is not a vector of samples.
 refused(nirs4all_fit(pls, X, cbind(y, y)), "one finite numeric value per row", "matrix")
+
+# A missing-aware local controller owns the treatment of missing features.
+masked <- X
+masked[1L, 3L] <- NA_real_
+masked[2L, 4L] <- NaN
+seen <- new.env()
+fit_mask <- function(X, y) {
+  seen$fit <- X
+  mean(y)
+}
+predict_mask <- function(state, X) {
+  seen$predict <- X
+  rep(state, nrow(X))
+}
+local <- nirs4all_controller(fit_mask, predict_mask, "masked", allow_missing = TRUE)
+ordinary <- nirs4all_controller(fit_mask, predict_mask, "finite")
+refused(nirs4all_fit(nirs4all_pipeline(learner = ordinary), masked, y),
+        "non-empty finite numeric matrix", "ordinary learner")
+pipeline <- nirs4all_pipeline(learner = local)
+fit <- nirs4all_fit(pipeline, masked, y)
+stopifnot(identical(seen$fit, masked), identical(nirs4all_preprocess(fit, masked), masked),
+          identical(nirs4all_predict(fit, masked), rep(mean(y), n)), identical(seen$predict, masked))
+retrained <- nirs4all_retrain(fit, masked, y + 1)
+stopifnot(identical(nirs4all_predict(retrained, masked), rep(mean(y + 1), n)))
+refused(nirs4all_fit(nirs4all_pipeline(list(nirs4all_snv()), local), masked, y),
+        "non-empty finite numeric matrix", "preprocessing")
+refused(nirs4all_fit(pipeline, masked, replace(y, 3L, NA_real_)),
+        "one finite numeric value per row", "target")
+infinite <- masked
+infinite[1L, 3L] <- Inf
+refused(nirs4all_predict(fit, infinite), "numeric matrix without infinities", "infinite feature")
