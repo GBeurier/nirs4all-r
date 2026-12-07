@@ -3,8 +3,9 @@
 - Custom local controllers can opt in to receiving missing feature values with
   `nirs4all_controller(..., allow_missing = TRUE)` in pipelines with no
   preprocessing or augmentation. Fit, retrain and prediction preserve
-  `NA` and `NaN` for the controller. Infinite feature values and missing
-  targets are rejected.
+  `NA` and `NaN` for the controller. The independent `allow_infinite = TRUE`
+  option preserves `Inf` and `-Inf` for controllers that assign them a
+  method-specific meaning. Target and prediction validation still applies.
 
 - `nirs4all_fit_role_recipe()` and `nirs4all_preprocess()` gain
   `row_inputs = list(external_parameter = list(sample_ids, values))`: the

@@ -86,3 +86,62 @@ refused(nirs4all_fit(pipeline, masked, replace(y, 3L, NA_real_)),
 infinite <- masked
 infinite[1L, 3L] <- Inf
 refused(nirs4all_predict(fit, infinite), "numeric matrix without infinities", "infinite feature")
+
+# Diagnostic controllers can opt in to either kind of feature independently.
+infinite[3L, 5L] <- -Inf
+with_infinities <- nirs4all_controller(fit_mask, predict_mask, "infinite",
+                                     allow_infinite = TRUE)
+with_both <- nirs4all_controller(fit_mask, predict_mask, "diagnostic",
+                                allow_missing = TRUE, allow_infinite = TRUE)
+infinite_pipeline <- nirs4all_pipeline(learner = with_infinities)
+diagnostic_pipeline <- nirs4all_pipeline(learner = with_both)
+refused(nirs4all_controller(fit_mask, predict_mask, "invalid", allow_infinite = NA),
+        "allow_infinite must be TRUE or FALSE", "invalid opt-in")
+refused(nirs4all_fit(infinite_pipeline, infinite, y),
+        "numeric matrix without missing values", "infinity-only opt-in")
+inf_only <- replace(infinite, is.na(infinite), 0)
+stopifnot(identical(nirs4all_fit(infinite_pipeline, inf_only, y)$state, mean(y)),
+          identical(seen$fit, inf_only))
+refused(nirs4all_fit(pipeline, inf_only, y),
+        "numeric matrix without infinities", "missing-only opt-in")
+ordinary_fit <- nirs4all_fit(nirs4all_pipeline(learner = ordinary), X, y)
+refused(nirs4all_predict(ordinary_fit, inf_only),
+        "non-empty finite numeric matrix", "default prediction")
+diagnostic <- nirs4all_fit(diagnostic_pipeline, infinite, y)
+stopifnot(identical(seen$fit, infinite),
+          identical(nirs4all_preprocess(diagnostic, infinite), infinite),
+          identical(nirs4all_predict(diagnostic, infinite), rep(mean(y), n)),
+          identical(seen$predict, infinite))
+stopifnot(identical(nirs4all_retrain(diagnostic, infinite, y + 1)$state, mean(y + 1)),
+          identical(seen$fit, infinite))
+refused(nirs4all_fit(nirs4all_pipeline(list(nirs4all_snv()), with_both), inf_only, y),
+        "non-empty finite numeric matrix", "diagnostic with preprocessing")
+augmentation <- nirs4all_native_augmentation("gaussian_noise", .03, seed = 42)
+refused(nirs4all_fit(nirs4all_pipeline(learner = with_both,
+                    augmentations = list(augmentation)), inf_only, y),
+        "non-empty finite numeric matrix", "diagnostic with augmentation")
+refused(nirs4all_fit(diagnostic_pipeline, inf_only, y, preprocessing = "native_n4mp"),
+        "non-empty finite numeric matrix", "diagnostic with native preprocessing")
+refused(nirs4all_fit(diagnostic_pipeline, inf_only, replace(y, 3L, Inf)),
+        "one finite numeric value per row", "infinite target")
+invalid_out <- nirs4all_controller(fit_mask, function(state, X) rep(Inf, nrow(X)),
+                                  "invalid-output", allow_infinite = TRUE)
+invalid_fit <- nirs4all_fit(nirs4all_pipeline(learner = invalid_out), inf_only, y)
+refused(nirs4all_predict(invalid_fit, inf_only),
+        "controller returned invalid predictions", "infinite prediction")
+
+classify <- nirs4all_controller(
+  function(X, y) levels(y),
+  function(state, X) factor(rep(state[1L], nrow(X)), levels = state),
+  "diagnostic classifier", task = "classification",
+  predict_proba = function(state, X) {
+    seen$proba <- X
+    matrix(0.5, nrow(X), length(state), dimnames = list(NULL, state))
+  },
+  allow_missing = TRUE, allow_infinite = TRUE
+)
+classifier <- nirs4all_fit(nirs4all_pipeline(learner = classify), infinite, labels)
+stopifnot(identical(nirs4all_predict(classifier, infinite),
+                    factor(rep("a", n), levels = levels(labels))),
+          all(nirs4all_predict_proba(classifier, infinite) == 0.5),
+          identical(seen$proba, infinite))
