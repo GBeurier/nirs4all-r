@@ -10,10 +10,12 @@
 #' @param allow_infinite Whether a custom controller accepts original `Inf`
 #'   and `-Inf` feature values in a local pipeline without preprocessing or
 #'   augmentation. Enable `allow_missing` separately to accept `NA` and `NaN`.
+#' @param multi_output Whether a regression controller accepts a response
+#'   matrix and returns one prediction column per response in fitted order.
 #' @export
 nirs4all_controller <- function(fit, predict, name, task = "regression",
                                 predict_proba = NULL, allow_missing = FALSE,
-                                allow_infinite = FALSE) {
+                                allow_infinite = FALSE, multi_output = FALSE) {
   if (!is.function(fit) || !is.function(predict))
     stop("fit and predict must be functions", call. = FALSE)
   if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name))
@@ -27,10 +29,15 @@ nirs4all_controller <- function(fit, predict, name, task = "regression",
     stop("allow_missing must be TRUE or FALSE", call. = FALSE)
   if (!is.logical(allow_infinite) || length(allow_infinite) != 1L || is.na(allow_infinite))
     stop("allow_infinite must be TRUE or FALSE", call. = FALSE)
+  if (!is.logical(multi_output) || length(multi_output) != 1L || is.na(multi_output))
+    stop("multi_output must be TRUE or FALSE", call. = FALSE)
+  if (multi_output && task != "regression")
+    stop("multi_output requires a regression controller", call. = FALSE)
   controller <- list(fit = fit, predict = predict, predict_proba = predict_proba,
                      task = task, name = name, portable = FALSE)
   if (allow_missing) controller$allow_missing <- TRUE
   if (allow_infinite) controller$allow_infinite <- TRUE
+  if (multi_output) controller$multi_output <- TRUE
   structure(controller, class = "nirs4all_controller")
 }
 

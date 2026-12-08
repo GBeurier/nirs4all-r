@@ -490,7 +490,8 @@ nirs4all_embedded_snv_savgol <- function(pipeline) {
 #' @param pipeline A [nirs4all_pipeline()] definition.
 #' @param X Numeric samples-by-features matrix.
 #' @param y Finite numeric target vector for regression, or factor/character
-#'   class labels for classification.
+#'   class labels for classification. A controller with `multi_output = TRUE`
+#'   also accepts a finite numeric samples-by-responses matrix.
 #' @param preprocessing `"legacy"` preserves the existing preprocessing path;
 #'   `"native_n4mp"` fits a bounded, linear native N4MP chain for portable
 #'   regression. Unsupported step semantics are rejected.
@@ -519,19 +520,26 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
   } else nirs4all_matrix(X)
   task <- pipeline$learner$task
   if (is.null(task)) task <- "regression"
+  response_matrix <- is.matrix(y) && isTRUE(pipeline$learner$multi_output)
   if (identical(task, "classification")) {
     if (is.character(y)) y <- factor(y)
     if (!is.factor(y) || is.ordered(y) || is.matrix(y) ||
         length(y) != nrow(X) || anyNA(y) || nlevels(y) < 2L ||
         any(tabulate(as.integer(y), nbins = nlevels(y)) == 0L))
       stop("classification y must be a factor or character vector with at least two observed classes", call. = FALSE)
+  } else if (response_matrix) {
+    if (!is.numeric(y) || nrow(y) != nrow(X) || !ncol(y) || any(!is.finite(y)))
+      stop("y must be a finite numeric response matrix with one row per sample", call. = FALSE)
+    if (length(pipeline$augmentations) || !identical(preprocessing, "legacy"))
+      stop("response matrices require a legacy local pipeline without augmentation", call. = FALSE)
   } else if (!identical(task, "regression") || !is.numeric(y) ||
              is.matrix(y) || length(y) != nrow(X) || anyNA(y) ||
              any(!is.finite(y))) {
     stop("y must be one finite numeric value per row of X", call. = FALSE)
   }
-  if (!is.null(rownames(X)) && !is.null(names(y)) &&
-      !identical(rownames(X), names(y)))
+  target_ids <- if (response_matrix) rownames(y) else names(y)
+  if (!is.null(rownames(X)) && !is.null(target_ids) &&
+      !identical(rownames(X), target_ids))
     stop("X row names and y sample names differ", call. = FALSE)
   di_pls <- identical(pipeline$learner$spec$method, "di_pls")
   if (di_pls && length(pipeline$steps)) {
@@ -595,11 +603,11 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
         fit_learner$spec$n_components, fit_params)
     }
     state <- fit_learner$fit(transformed$X,
-      if (identical(task, "classification")) y else as.numeric(y))
+      if (response_matrix || identical(task, "classification")) y else as.numeric(y))
     states <- transformed$states
     owner <- "external_r"
   }
-  structure(list(steps = pipeline$steps, learner = pipeline$learner,
+  fitted <- structure(list(steps = pipeline$steps, learner = pipeline$learner,
                  augmentations = pipeline$augmentations,
                  augmentation_lineage = lineage,
                  state = state, step_states = states,
@@ -610,6 +618,11 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
                  classes = if (identical(task, "classification")) levels(y) else NULL,
                  n_features = ncol(X),
                  feature_names = colnames(X)), class = "nirs4all_fitted")
+  if (response_matrix) {
+    fitted$n_responses <- ncol(y)
+    fitted$response_names <- colnames(y)
+  }
+  fitted
 }
 
 #' Retrain a fitted pipeline on fresh data
@@ -621,7 +634,8 @@ nirs4all_fit <- function(pipeline, X, y = NULL,
 #' @param object A fitted [nirs4all_fit()] result.
 #' @param X Numeric samples-by-features matrix or a [nirs4all_from_formats()]
 #'   dataset.
-#' @param y Target vector, or `NULL` when `X` is a nirs4all dataset.
+#' @param y Target vector or a matrix for a multi-output controller, or `NULL`
+#'   when `X` is a nirs4all dataset.
 #' @param fit_inputs Additional fit inputs for a generic n4m role recipe. See
 #'   [nirs4all_fit_role_recipe()].
 #' @param axis_unit The declared unit of `fit_inputs$axis` for a generic n4m
@@ -681,6 +695,17 @@ nirs4all_predict <- function(object, X) {
     if (!is.factor(out) || length(out) != nrow(X) || anyNA(out) ||
         !identical(levels(out), object$classes))
       stop("controller returned invalid class predictions", call. = FALSE)
+    return(out)
+  }
+  if (!is.null(object$n_responses)) {
+    if (!is.matrix(out) || !is.numeric(out) || nrow(out) != nrow(X) ||
+        ncol(out) != object$n_responses || any(!is.finite(out)))
+      stop("controller returned an invalid response matrix", call. = FALSE)
+    if (!is.null(object$response_names)) {
+      if (!is.null(colnames(out)) && !identical(colnames(out), object$response_names))
+        stop("controller prediction columns differ from the fitted responses", call. = FALSE)
+      colnames(out) <- object$response_names
+    }
     return(out)
   }
   if (!is.numeric(out) || length(out) != nrow(X) || anyNA(out) || any(!is.finite(out)))
