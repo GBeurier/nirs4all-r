@@ -3,10 +3,14 @@
 \alias{nirs4all_r_pipeline_from_recipe}
 \title{Read an R-native ML/DL pipeline recipe}
 \usage{
-nirs4all_r_pipeline_from_recipe(source)
+nirs4all_r_pipeline_from_recipe(source, controllers = list())
 }
 \arguments{
 \item{source}{JSON/YAML text, path or loaded pipeline definition.}
+
+\item{controllers}{Named list of host-provided factories. Each \code{r.} alias
+maps to a function accepting the recipe's parameters as a list and
+returning a \code{nirs4all_controller()}. Built-in aliases are reserved.}
 }
 \value{
 An unfitted \code{nirs4all_pipeline()}.

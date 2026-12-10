@@ -125,9 +125,22 @@ nirs4all_r_recipe_model <- function(spec) {
 #' assert binary or numerical equivalence to Python frameworks. Model
 #' parameters are closed scalar data, never executable R code.
 #' @param source JSON/YAML text, path or loaded pipeline definition.
+#' @param controllers Named list of host-provided factories. Each `r.` alias
+#'   maps to a function accepting the recipe's parameters as a list and
+#'   returning a [nirs4all_controller()]. Built-in aliases are reserved.
 #' @return An unfitted [nirs4all_pipeline()].
 #' @export
-nirs4all_r_pipeline_from_recipe <- function(source) {
+nirs4all_r_pipeline_from_recipe <- function(source, controllers = list()) {
+  aliases <- names(controllers)
+  if (!is.list(controllers) ||
+      (length(controllers) &&
+       (is.null(aliases) || anyNA(aliases) || anyDuplicated(aliases) ||
+        !all(grepl("^r\\.[A-Za-z][A-Za-z0-9_.-]*$", aliases)) ||
+        any(aliases %in% .nirs4all_r_model_aliases) ||
+        !all(vapply(controllers, is.function, logical(1)))))) {
+    stop("controllers must map distinct host R aliases to factories",
+         call. = FALSE)
+  }
   definition <- nirs4all_load_pipeline(source)
   stages <- definition$pipeline
   if (!length(stages)) stop("R-native recipe has no stages", call. = FALSE)
@@ -139,10 +152,23 @@ nirs4all_r_pipeline_from_recipe <- function(source) {
       anyDuplicated(names(model$model)) ||
       !all(names(model$model) %in% c("class", "params")) ||
       !is.character(model$model$class) || length(model$model$class) != 1L ||
-      !(model$model$class %in% .nirs4all_r_model_aliases))
+      !(model$model$class %in% c(.nirs4all_r_model_aliases, aliases)))
     stop("R-native recipe requires a final, closed R model stage", call. = FALSE)
-  learner <- nirs4all_r_recipe_learner(model$model$class,
-    nirs4all_portable_or(model$model$params, list()))
+  class_name <- model$model$class
+  params <- nirs4all_portable_or(model$model$params, list())
+  factory <- controllers[[class_name]]
+  if (is.null(factory)) {
+    learner <- nirs4all_r_recipe_learner(class_name, params)
+  } else {
+    if (!is.list(params) ||
+        (length(params) && (!nirs4all_portable_named(params) || anyDuplicated(names(params))))) {
+      stop("host controller parameters must be a named object", call. = FALSE)
+    }
+    learner <- factory(params)
+    if (!inherits(learner, "nirs4all_controller")) {
+      stop("host factory must return a nirs4all_controller", call. = FALSE)
+    }
+  }
   skeleton <- definition
   skeleton$pipeline[[length(stages)]] <- list(model = list(
     class = "n4m.PLS", params = list(n_components = 2L)))

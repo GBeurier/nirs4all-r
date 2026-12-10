@@ -13,6 +13,21 @@ X <- outer(seq_len(21L), seq_len(8L), function(i, j)
 y <- 1.3 + 0.6 * X[, 2L] - 0.25 * X[, 6L]
 steps <- list(nirs4all_snv(ddof = 1L), nirs4all_msc())
 
+host_recipe <- tempfile(fileext = ".json")
+writeLines('{"pipeline":[{"model":{"class":"r.host.lm","params":{}}}]}', host_recipe)
+host_factories <- list(r.host.lm = function(params) {
+  stopifnot(length(params) == 0L)
+  nirs4all_lm()
+})
+host <- nirs4all_r_pipeline_from_recipe(host_recipe, controllers = host_factories)
+local <- nirs4all_pipeline(list(), nirs4all_lm())
+stopifnot(identical(nirs4all_predict(nirs4all_fit(host, X, y), X),
+                    nirs4all_predict(nirs4all_fit(local, X, y), X)))
+stopifnot(inherits(try(nirs4all_r_pipeline_from_recipe(host_recipe), silent = TRUE), "try-error"))
+stopifnot(inherits(try(nirs4all_r_pipeline_from_recipe(host_recipe,
+  controllers = list(r.glmnet.regression = host_factories[[1L]])), silent = TRUE), "try-error"))
+unlink(host_recipe)
+
 check_recipe <- function(pipeline, X, y, tolerance) {
   reference <- nirs4all_fit(pipeline, X, y)
   for (format in c("json", "yaml")) {
