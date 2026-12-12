@@ -7,9 +7,13 @@
 #' @param allow_missing Whether a custom controller accepts missing feature
 #'   values in a local pipeline without preprocessing or augmentation. The
 #'   controller receives the original `NA` and `NaN` entries.
+#' @param allow_infinite Whether a custom controller accepts original `Inf`
+#'   and `-Inf` feature values in a local pipeline without preprocessing or
+#'   augmentation. Enable `allow_missing` separately to accept `NA` and `NaN`.
 #' @export
 nirs4all_controller <- function(fit, predict, name, task = "regression",
-                                predict_proba = NULL, allow_missing = FALSE) {
+                                predict_proba = NULL, allow_missing = FALSE,
+                                allow_infinite = FALSE) {
   if (!is.function(fit) || !is.function(predict))
     stop("fit and predict must be functions", call. = FALSE)
   if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name))
@@ -21,9 +25,12 @@ nirs4all_controller <- function(fit, predict, name, task = "regression",
     stop("predict_proba must be a function", call. = FALSE)
   if (!is.logical(allow_missing) || length(allow_missing) != 1L || is.na(allow_missing))
     stop("allow_missing must be TRUE or FALSE", call. = FALSE)
+  if (!is.logical(allow_infinite) || length(allow_infinite) != 1L || is.na(allow_infinite))
+    stop("allow_infinite must be TRUE or FALSE", call. = FALSE)
   controller <- list(fit = fit, predict = predict, predict_proba = predict_proba,
                      task = task, name = name, portable = FALSE)
   if (allow_missing) controller$allow_missing <- TRUE
+  if (allow_infinite) controller$allow_infinite <- TRUE
   structure(controller, class = "nirs4all_controller")
 }
 
