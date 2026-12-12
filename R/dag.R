@@ -67,6 +67,13 @@ nirs4all_dag_cv_refit_predict <- function(
     stop("pipeline must be one built-in pipeline or a named list of variants",
          call. = FALSE)
   }
+  # Controller options of the local path that the DAG route does not carry yet.
+  local_only <- c("allow_missing", "allow_infinite", "multi_output")
+  if (any(vapply(pipelines, function(value) is.list(value) && is.list(value$learner) &&
+      any(vapply(local_only, function(flag) isTRUE(value$learner[[flag]]), logical(1))),
+      logical(1))))
+    stop(paste("native DAG execution does not support controllers with allow_missing,",
+               "allow_infinite or multi_output; use nirs4all_fit()"), call. = FALSE)
   if (!all(vapply(pipelines, function(value)
       inherits(value, "nirs4all_pipeline") && !is.null(value$learner$spec),
       logical(1))))

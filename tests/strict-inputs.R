@@ -169,3 +169,10 @@ refused(nirs4all_fit(nirs4all_pipeline(learner = ordinary), X, joint_y),
 joint_fit$learner$predict <- function(state, X) rep(state[1L], nrow(X))
 refused(nirs4all_predict(joint_fit, X),
         "invalid response matrix", "matrix prediction dimensions")
+
+# The DAG route refuses the local-only controller options until it carries them.
+if (requireNamespace("dagml", quietly = TRUE)) {
+  for (learner in list(with_both, joint))
+    refused(nirs4all_dag_cv_refit_predict(nirs4all_pipeline(learner = learner), X, y),
+            "does not support controllers with allow_missing", "DAG local-only option")
+}

@@ -34,7 +34,10 @@ augmentation. Set \code{allow_missing} separately to accept \code{NA} and
 \code{NaN}. Target and prediction validation still applies.}
 \item{multi_output}{Whether a custom regression controller accepts a numeric
 samples-by-responses matrix and returns one prediction column per response in
-fitted order. Use this with local fit and predict, without augmentation.}
+fitted order. Use this with local fit and predict, without augmentation.
+\code{allow_missing}, \code{allow_infinite} and \code{multi_output} apply to
+the local path only: \code{\link{nirs4all_dag_cv_refit_predict}()} refuses
+controllers that set them.}
 \item{n_components}{Positive PLS component count.}
 \item{algo}{n4m PLS solver name.}
 \item{center_x,scale_x,center_y,scale_y}{Native n4m centering and scaling flags.}

@@ -11,6 +11,9 @@
   augmentation then accepts a finite samples-by-responses matrix `y`, and
   prediction returns a matrix in the fitted response order with the fitted
   response names. Controllers without the option keep one target per row.
+- `allow_missing`, `allow_infinite` and `multi_output` apply to local
+  pipelines only; `nirs4all_dag_cv_refit_predict()` refuses controllers that
+  set them.
 
 - `nirs4all_fit_role_recipe()` and `nirs4all_preprocess()` gain
   `sample_ids` and `row_inputs = list(external_parameter = list(sample_ids,
