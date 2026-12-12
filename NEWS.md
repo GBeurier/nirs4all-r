@@ -1,5 +1,16 @@
 # nirs4all (development version)
 
+- `nirs4all_fit_role_recipe()` and `nirs4all_preprocess()` gain
+  `sample_ids` and `row_inputs = list(external_parameter = list(sample_ids,
+  values))`: the measured d of EPO (n4m ABI 2.28), keyed by sample ID. The
+  IDs must equal the rows' sample IDs (default: the row names of `X`) in
+  order; a missing or reordered ID is refused, never reordered. The fit passes
+  the fit rows' d, the transform the transformed rows' d; n4m refuses the
+  input when no step declares it. Existing recipes and the derived-d EPO are
+  unchanged.
+- Role-recipe fit, retrain, predict and preprocess pass missing feature
+  values to n4m, whose role steps decide whether they are supported. Infinite
+  values remain refused.
 - `nirs4all_dag_role_adapter()` accepts a `classification` declaration
   (ordered `class_labels` and the auxiliary `prediction_ports`
   `probabilities`/`decision_scores`) for a terminal n4m classifier. Targets

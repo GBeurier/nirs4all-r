@@ -40,13 +40,60 @@ nirs4all_role_steps <- function(pipeline) {
 #' @param y Responses (a numeric vector, or a matrix with one row per sample)
 #'   for a final regressor, or class labels for a final classifier. Their
 #'   length must equal `nrow(X)`: nothing is recycled.
+#' @param sample_ids Unique sample IDs of the rows of `X`, used to align
+#'   `row_inputs`; defaults to the row names of `X`.
+#' @param row_inputs Named per-sample inputs keyed by sample ID, routed by n4m
+#'   to the steps that declare them: `external_parameter = list(sample_ids,
+#'   values)`, the measured value of each row (n4m ABI 2.28, the external d of
+#'   EPO). Its `sample_ids` must be the sample IDs of the rows in the same
+#'   order: a misaligned input is refused, never reordered.
 #' @return A fitted pipeline.
 #' @export
-nirs4all_fit_role_recipe <- function(recipe, X, y) {
+nirs4all_fit_role_recipe <- function(recipe, X, y, sample_ids = NULL, row_inputs = list()) {
   definition <- nirs4all_load_pipeline(recipe)
   pipeline <- n4m::n4m_role_pipeline(nirs4all_role_steps(definition$pipeline))
-  nirs4all_role_fitted(definition,
-    n4m::n4m_estimator_fit(pipeline, nirs4all_matrix(X, allow_missing = TRUE), y))
+  aligned <- nirs4all_role_row_inputs(row_inputs,
+    if (length(row_inputs)) nirs4all_role_sample_ids(sample_ids, X))
+  X <- nirs4all_matrix(X, allow_missing = TRUE)
+  fitted <- if (length(aligned)) {
+    n4m::n4m_estimator_fit(pipeline, X, y, external_parameter = aligned$external_parameter)
+  } else {
+    n4m::n4m_estimator_fit(pipeline, X, y)
+  }
+  nirs4all_role_fitted(definition, fitted)
+}
+
+# Named row inputs aligned to `sample_ids` (the IDs of the rows, in order), as
+# n4m fit or transform inputs. Only external_parameter is a row input; n4m
+# validates the values and refuses an input that no step of the recipe declares.
+nirs4all_role_row_inputs <- function(row_inputs, sample_ids) {
+  if (!is.list(row_inputs)) stop("row_inputs must be a named list", call. = FALSE)
+  if (!length(row_inputs)) return(list())
+  keys <- names(row_inputs)
+  if (is.null(keys) || !all(keys %in% "external_parameter") || anyDuplicated(keys))
+    stop("row_inputs takes external_parameter only", call. = FALSE)
+  input <- row_inputs$external_parameter
+  if (is.null(sample_ids))
+    stop("row_inputs are keyed by sample ID: give the sample_ids of the rows", call. = FALSE)
+  ids <- if (is.list(input)) input$sample_ids
+  if (!is.character(ids) || length(ids) != length(sample_ids) ||
+      anyNA(ids) || any(unname(ids) != sample_ids))
+    stop(paste0("external_parameter is not aligned to the rows: its sample_ids must be the ",
+                "sample IDs of the rows, in the same order"), call. = FALSE)
+  values <- input$values
+  if (!is.numeric(values) || !is.null(dim(values)) || length(values) != length(sample_ids))
+    stop("external_parameter needs one number per sample ID", call. = FALSE)
+  list(external_parameter = as.double(values))
+}
+
+# Unique, non-empty sample IDs, one per row of X (default: its row names).
+nirs4all_role_sample_ids <- function(sample_ids, X) {
+  if (is.null(sample_ids) && !is.null(rownames(X))) sample_ids <- rownames(X)
+  if (is.null(sample_ids)) return(NULL)
+  if (!is.character(sample_ids) || length(sample_ids) != NROW(X) || anyNA(sample_ids) ||
+      any(!nzchar(sample_ids)) || anyDuplicated(sample_ids))
+    stop("sample_ids must be one unique, non-empty string per row of X", call. = FALSE)
+  unname(sample_ids)
 }
 
 nirs4all_role_fitted <- function(definition, pipeline) {
