@@ -4,9 +4,12 @@
 #' @param name Stable controller label.
 #' @param task Either `"regression"` or `"classification"`.
 #' @param predict_proba Optional classification probability function.
+#' @param allow_missing Whether a custom controller accepts missing feature
+#'   values in a local pipeline without preprocessing or augmentation. The
+#'   controller receives the original `NA` and `NaN` entries.
 #' @export
 nirs4all_controller <- function(fit, predict, name, task = "regression",
-                                predict_proba = NULL) {
+                                predict_proba = NULL, allow_missing = FALSE) {
   if (!is.function(fit) || !is.function(predict))
     stop("fit and predict must be functions", call. = FALSE)
   if (!is.character(name) || length(name) != 1L || is.na(name) || !nzchar(name))
@@ -16,9 +19,12 @@ nirs4all_controller <- function(fit, predict, name, task = "regression",
     stop("task must be regression or classification", call. = FALSE)
   if (!is.null(predict_proba) && !is.function(predict_proba))
     stop("predict_proba must be a function", call. = FALSE)
-  structure(list(fit = fit, predict = predict, predict_proba = predict_proba,
-                 task = task, name = name, portable = FALSE),
-            class = "nirs4all_controller")
+  if (!is.logical(allow_missing) || length(allow_missing) != 1L || is.na(allow_missing))
+    stop("allow_missing must be TRUE or FALSE", call. = FALSE)
+  controller <- list(fit = fit, predict = predict, predict_proba = predict_proba,
+                     task = task, name = name, portable = FALSE)
+  if (allow_missing) controller$allow_missing <- TRUE
+  structure(controller, class = "nirs4all_controller")
 }
 
 #' Portable n4m PLS controller
