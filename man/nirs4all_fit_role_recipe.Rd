@@ -6,7 +6,7 @@ nirs4all_fit_role_recipe(recipe, X, y)
 }
 \arguments{
 \item{recipe}{A recipe list, or JSON/YAML text or file (see \code{\link{nirs4all_load_pipeline}}).}
-\item{X}{Numeric samples-by-features matrix.}
+\item{X}{Numeric samples-by-features matrix. Missing values are passed to n4m, whose role steps determine whether they are supported.}
 \item{y}{Responses (a numeric vector, or a matrix with one row per sample) for a final regressor, or class labels for a final classifier. Their length must equal \code{nrow(X)}: nothing is recycled.}
 }
 \value{A fitted pipeline.}

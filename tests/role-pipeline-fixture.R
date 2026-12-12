@@ -39,6 +39,23 @@ refused <- function(expr, pattern, label) {
                  if (is.null(error)) "no error" else conditionMessage(error)))
 }
 
+# Only the native role decides whether missing feature values are supported.
+missing_x <- outer(seq_len(18L), seq_len(6L), function(i, j) sin(i * j / 3) + i / (j + 1))
+missing_y <- missing_x[, 1L] - 0.4 * missing_x[, 4L]
+missing_x[cbind(c(2L, 7L, 10L), c(1L, 4L, 6L))] <- NaN
+missing_step <- list(class = "n4m:models.specialized.missing_aware_nipals",
+                     params = list(n_components = 1L))
+missing_recipe <- list(pipeline = list(missing_step))
+missing_native <- n4m::n4m_estimator_fit(n4m::n4m_role_pipeline(list(missing_step)), missing_x, missing_y)
+missing_fit <- nirs4all_fit_role_recipe(missing_recipe, missing_x, missing_y)
+missing_replay <- nirs4all_import_trained_pipeline(nirs4all_export_trained_pipeline(missing_fit))
+missing_refit <- nirs4all_retrain(missing_replay, missing_x, missing_y)
+for (model in list(missing_fit, missing_replay, missing_refit))
+  stopifnot(identical(nirs4all_predict(model, missing_x), predict(missing_native, missing_x)))
+infinite_x <- missing_x
+infinite_x[2L, 1L] <- Inf
+refused(nirs4all_predict(missing_fit, infinite_x), "without infinities", "infinite role input")
+
 # N4ME stores its writer ABI (Methods docs/abi/estimator_roles_design.md D6;
 # cpp/src/core/estimator/n4me.cpp::encode_state). Embedded N4MM does likewise
 # (cpp/src/c_api/c_api_model.cpp::write_model_to_buffer). These are the three fixed
