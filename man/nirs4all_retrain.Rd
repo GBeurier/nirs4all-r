@@ -10,7 +10,7 @@ nirs4all_retrain(object, X, y = NULL)
 
 \item{X}{Numeric samples-by-features matrix or a \code{nirs4all_from_formats()} dataset.}
 
-\item{y}{Target vector, or \code{NULL} when \code{X} is a nirs4all dataset.}
+\item{y}{Target vector or a matrix for a multi-output controller, or \code{NULL} when \code{X} is a nirs4all dataset.}
 }
 \value{
 A newly fitted pipeline with independent state.

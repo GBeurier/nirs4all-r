@@ -145,3 +145,27 @@ stopifnot(identical(nirs4all_predict(classifier, infinite),
                     factor(rep("a", n), levels = levels(labels))),
           all(nirs4all_predict_proba(classifier, infinite) == 0.5),
           identical(seen$proba, infinite))
+
+# Joint regression controllers receive and return ordered response matrices.
+joint_y <- cbind(first = y, second = y * 2 + 1)
+joint <- nirs4all_controller(
+  function(X, y) {
+    stopifnot(identical(y, joint_y))
+    colMeans(y)
+  },
+  function(state, X) matrix(rep(state, each = nrow(X)), nrow(X)),
+  "joint response", multi_output = TRUE
+)
+joint_pipeline <- nirs4all_pipeline(learner = joint)
+joint_fit <- nirs4all_fit(joint_pipeline, X, joint_y)
+joint_out <- nirs4all_predict(joint_fit, X)
+stopifnot(identical(dim(joint_out), dim(joint_y)),
+          identical(colnames(joint_out), colnames(joint_y)),
+          identical(colMeans(joint_out), colMeans(joint_y)))
+refused(nirs4all_fit(joint_pipeline, X, joint_y[-1L, ]),
+        "one row per sample", "matrix target rows")
+refused(nirs4all_fit(nirs4all_pipeline(learner = ordinary), X, joint_y),
+        "one finite numeric value per row", "matrix target opt-in")
+joint_fit$learner$predict <- function(state, X) rep(state[1L], nrow(X))
+refused(nirs4all_predict(joint_fit, X),
+        "invalid response matrix", "matrix prediction dimensions")

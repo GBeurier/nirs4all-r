@@ -6,6 +6,11 @@
   `NA` and `NaN` for the controller. The independent `allow_infinite = TRUE`
   option preserves `Inf` and `-Inf` for controllers that assign them a
   method-specific meaning. Target and prediction validation still applies.
+- Custom regression controllers can opt in to joint numeric responses with
+  `nirs4all_controller(..., multi_output = TRUE)`. A local legacy fit without
+  augmentation then accepts a finite samples-by-responses matrix `y`, and
+  prediction returns a matrix in the fitted response order with the fitted
+  response names. Controllers without the option keep one target per row.
 
 - `nirs4all_fit_role_recipe()` and `nirs4all_preprocess()` gain
   `sample_ids` and `row_inputs = list(external_parameter = list(sample_ids,
