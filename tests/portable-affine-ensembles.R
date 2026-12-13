@@ -6,10 +6,8 @@ library(nirs4all)
 # guaranteed identical between libc++ and libstdc++. For those two methods,
 # compare seeded repeat fits and all serialization/recipe paths to the local
 # native result, including the Python peer when available.
-# FusedSparsePLS is qualified against the corrected post-SIMPLS coefficient
-# penalty: its previous value was the l1_lambda = 0 prediction, because the
-# old native implementation thresholded discarded weights without changing
-# predictive coefficients. See n4m-fused-sparse-penalty.R for both oracles.
+# FusedSparsePLS follows the Methods 1.7 simultaneous fusion pass. See
+# n4m-fused-sparse-penalty.R for the separate l1 penalty witness.
 X <- outer(seq_len(21L), seq_len(12L), function(s, b)
   sin(s * b / 9) + cos(s + b / 7) + s * b / 100)
 colnames(X) <- paste0("wl", seq_len(ncol(X)))
@@ -17,8 +15,8 @@ y <- 1.3 + 0.7 * X[, 2L] - 0.4 * X[, 6L]
 held <- X[c(2L, 8L, 17L), , drop = FALSE] + 0.031
 cases <- list(
   fused_sparse_pls = list(params = list(), class = "n4m.FusedSparsePLS",
-    expected = c(1.3373539467794613, 1.9377148952044154,
-                 0.7544322586932719)),
+    expected = c(1.3369905146534615, 1.937675399275657,
+                 0.7538427622119366)),
   bagging_pls = list(params = list(n_estimators = 7L, seed = 13L),
     class = "n4m.BaggingPLS"),
   boosting_pls = list(params = list(n_estimators = 7L, learning_rate = 0.3),

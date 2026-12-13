@@ -40,7 +40,7 @@ authors_fit <- nirs4all_fit(nirs4all_pipeline(list(authors), nirs4all_pls(1L)),
   X[train, , drop = FALSE], y[train])
 authors_native <- n4m::spa_select(X = X[train, , drop = FALSE], Y = y[train],
   m_min = 1L, m_max = 7L)
-stopifnot(identical(authors_fit$step_states[[1L]], authors_native$selected_indices),
+stopifnot(identical(authors_fit$step_states[[1L]], as.integer(authors_native$selected_indices)),
   length(authors_fit$step_states[[1L]]) != 7L)
 for (old in list(list(5L, 2L), list(top_k = 5L, n_components = 2L))) {
   refusal <- tryCatch(do.call(nirs4all_spa, old), error = conditionMessage)

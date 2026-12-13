@@ -1,7 +1,6 @@
-# Frozen independent Python pls4all.mb_pls_fit held-out oracle, libn4m 2.6.0.
+# Independent Python pls4all.mb_pls_fit held-out oracle, Methods 1.7 / ABI 2.29.
 # Python config: PLS_REGRESSION, NIPALS, REGRESSION deflation, center X/Y,
-# scale_x=scale_y=FALSE. The sklearn MBPLSRegression wrapper defaults to
-# scale_x=scale_y=TRUE and is deliberately not the reference for this alias.
+# scale_x=scale_y=FALSE, with the native square-root block-width weighting.
 library(nirs4all)
 
 # Only the portable owner route needs Core; direct Methods checks stay active.
@@ -21,8 +20,8 @@ X <- outer(seq_len(21L), seq_len(12L), function(s, b)
 colnames(X) <- paste0("wl", seq_len(ncol(X)))
 y <- 1.3 + 0.7 * X[, 2L] - 0.4 * X[, 6L]
 held <- X[c(2L, 8L, 17L), , drop = FALSE] + 0.031
-expected <- c(1.3614391588922699, 2.033212108151359,
-              0.7661914180346159)
+expected <- c(1.31809000686625, 2.032086015882266,
+              0.7167127107358868)
 blocks <- c(4L, 4L, 4L)
 pipeline <- nirs4all_pipeline(learner = nirs4all_n4m_method(
   "mb_pls", 2L, list(block_sizes = blocks)))

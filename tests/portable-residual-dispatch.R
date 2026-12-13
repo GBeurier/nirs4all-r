@@ -53,7 +53,7 @@ standalone <- list(
   mbpls = nirs4all_pipeline(learner = nirs4all_n4m_method("mb_pls", 2L,
     list(block_sizes = c(4L, 4L, 4L)))),
   group_sparse = nirs4all_pipeline(learner = nirs4all_group_sparse_pls(2L,
-    c(1L, 1L, 2L, 2L), 0.2)),
+    c(1L, 1L, 2L, 2L), keep_groups = 1L)),
   both = nirs4all_pipeline(learner = nirs4all_n4m_method("mb_pls", 2L,
     list(block_sizes = c(4L, 4L, 4L))), augmentations =
     list(nirs4all_native_augmentation("gaussian_noise", 0.05, seed = 3))))
@@ -77,7 +77,7 @@ combined <- list(
   branch_mbpls = list(nirs4all_pipeline(branch_steps, nirs4all_n4m_method("mb_pls", 2L,
     list(block_sizes = c(4L, 4L, 4L)))), regression_graph),
   branch_group_sparse = list(nirs4all_pipeline(branch_steps,
-    nirs4all_group_sparse_pls(2L, c(1L, 1L, 2L, 2L), 0.2)), regression_graph))
+    nirs4all_group_sparse_pls(2L, c(1L, 1L, 2L, 2L), keep_groups = 1L)), regression_graph))
 for (name in names(combined)) {
   profile <- route(combined[[name]][[1L]])
   stopifnot(identical(profile$name, combined[[name]][[2L]]))

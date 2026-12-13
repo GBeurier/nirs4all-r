@@ -6,6 +6,7 @@ colnames(X) <- paste0("wl", seq_len(ncol(X)))
 y <- 1.3 + 0.7 * X[, 2L] - 0.4 * X[, 6L]
 held <- X[c(2L, 8L, 17L), , drop = FALSE] + 0.031
 special <- list(
+  continuum_regression = list(alpha = 0.5),
   n_pls = list(mode_j = 3L, mode_k = 4L),
   mb_pls = list(block_sizes = c(6L, 6L)),
   di_pls = list(X_target = X + 0.02),

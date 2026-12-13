@@ -71,13 +71,13 @@ reject(nirs4all_fit(bad_pipeline, X, y))
 reject(nirs4all_fit(bad_pipeline, X, y,
                     preprocessing = "native_n4mp"))
 
-# Generic N4MP EMSC has an intercept and a normalized polynomial axis;
-# the legacy n4m EMSC uses powers of integer wavelength without intercept.
+# Methods 1.7 gives the direct EMSC transform the constant and normalized
+# polynomial axis used by generic N4MP EMSC.
 old_emsc <- nirs4all:::nirs4all_fit_transform(X, list(nirs4all_emsc(2L)))
 native_emsc <- n4m::n4m_preprocess_fit(X,
   list(n4m::n4m_preprocess_step("emsc", 2)))
 stopifnot(max(abs(old_emsc$X -
-  n4m::n4m_preprocess_transform(native_emsc, X))) > 1e-3)
+  n4m::n4m_preprocess_transform(native_emsc, X))) < 1e-10)
 reject(nirs4all:::nirs4all_n4mp_steps(list(nirs4all_emsc(2L))))
 
 for (learner in list(nirs4all_pls(n_components = 2L),
