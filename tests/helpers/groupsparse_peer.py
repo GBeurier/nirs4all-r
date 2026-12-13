@@ -1,4 +1,4 @@
-"""Independent Python n4m C-ABI oracle for post-SIMPLS group shrinkage."""
+"""Python n4m C-ABI oracle for the Methods 1.7 group-PLS profile."""
 
 import json
 import sys
@@ -26,7 +26,7 @@ def main(request_path: str, response_path: str) -> None:
         config.scale_y = False
         result = pls4all.group_sparse_pls_fit(
             pls4all.Context(), config, train, y, groups,
-            float(request["group_lambda"]),
+            keep_groups=request["keep_groups"], mode=request["mode"],
         )
     coefficients = np.asarray(result.matrix("coefficients"), dtype=np.float64)
     x_mean = np.asarray(result.matrix("x_mean"), dtype=np.float64).reshape(-1)

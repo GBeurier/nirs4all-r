@@ -1,5 +1,3 @@
-# GroupSparsePLS in n4m shrinks predictive coefficients *after* SIMPLS.
-# It is not a reproduction of sgPLS::gPLS latent-direction optimization.
 library(nirs4all)
 
 train <- outer(seq_len(28L), seq_len(8L), function(i, j)
@@ -8,26 +6,24 @@ colnames(train) <- paste0("wl", seq_len(ncol(train)))
 held <- train[c(3L, 11L, 23L), , drop = FALSE] + 0.047
 y <- 1.2 + 0.65 * train[, 2L] - 0.3 * train[, 6L]
 groups <- stats::setNames(rep(c(2L, 9L), each = 4L), colnames(train))
-learner <- nirs4all_group_sparse_pls(2L, groups, 0.2)
+learner <- nirs4all_group_sparse_pls(2L, groups, keep_groups = 1L)
 pipeline <- nirs4all_pipeline(learner = learner)
 fitted <- nirs4all_fit(pipeline, train, y)
 native <- n4m::n4m_method("group_sparse_pls", train, y, 2L,
-  params = list(group_assignment = unname(groups), group_lambda = 0.2))
+  params = list(group_assignment = unname(groups), keep_groups = 1L, mode = "regression"))
 expected <- as.numeric(sweep(held, 2L, as.numeric(native$x_mean)) %*%
   native$coefficients + as.numeric(native$y_mean))
 stopifnot(max(abs(predict(fitted, held) - expected)) < 1e-10,
   max(abs(fitted$state$coefficients - native$coefficients)) < 1e-10,
   identical(as.integer(native$n_groups), 2L))
 
-# The coefficient penalty must affect held-out prediction, and a very large
-# penalty must zero every group while preserving the response mean.
-unpenalized <- nirs4all_fit(nirs4all_pipeline(learner =
-  nirs4all_group_sparse_pls(2L, groups, 0)), train, y)
-zeroed <- nirs4all_fit(nirs4all_pipeline(learner =
-  nirs4all_group_sparse_pls(2L, groups, 1e6)), train, y)
-stopifnot(max(abs(predict(unpenalized, held) - expected)) > 1e-5,
-  identical(as.numeric(zeroed$state$coefficients), rep(0, ncol(train))),
-  max(abs(predict(zeroed, held) - mean(y))) < 1e-10)
+# The stock Methods model with unrestricted group retention gives a different fit.
+all_groups <- nirs4all_fit(nirs4all_pipeline(learner =
+  nirs4all_group_sparse_pls(2L, groups, keep_groups = 0L)), train, y)
+stopifnot(max(abs(predict(all_groups, held) - expected)) > 1e-5,
+  inherits(try(nirs4all_group_sparse_pls(2L, groups, 0.2), silent = TRUE), "try-error"),
+  inherits(try(nirs4all_group_sparse_pls(2L, groups, group_lambda = 0.2),
+    silent = TRUE), "try-error"))
 
 path <- tempfile(fileext = ".rds")
 nirs4all_save(fitted, path)
@@ -41,7 +37,7 @@ stopifnot(max(abs(predict(restored, held) - expected)) < 1e-10)
 reordered <- held[, rev(seq_len(ncol(held))), drop = FALSE]
 stopifnot(inherits(try(predict(fitted, reordered), silent = TRUE), "try-error"),
   inherits(try(nirs4all_fit(nirs4all_pipeline(learner =
-    nirs4all_group_sparse_pls(2L, rev(groups), 0.2)), train, y),
+    nirs4all_group_sparse_pls(2L, rev(groups), keep_groups = 1L)), train, y),
     silent = TRUE), "try-error"))
 for (invalid in list(integer(), c(-1L, rep(0L, 7L)),
   c(NA_integer_, rep(0L, 7L)), c(0.5, rep(0, 7L)),
@@ -49,7 +45,7 @@ for (invalid in list(integer(), c(-1L, rep(0L, 7L)),
   stopifnot(inherits(try(nirs4all_group_sparse_pls(2L, invalid),
     silent = TRUE), "try-error"))
 for (invalid in c(-1, NA_real_, Inf))
-  stopifnot(inherits(try(nirs4all_group_sparse_pls(2L, groups, invalid),
+  stopifnot(inherits(try(nirs4all_group_sparse_pls(2L, groups, keep_groups = invalid),
     silent = TRUE), "try-error"))
 stopifnot(inherits(try(nirs4all_fit(nirs4all_pipeline(learner =
   nirs4all_group_sparse_pls(2L, groups[-1L])), train, y),
@@ -59,10 +55,10 @@ stopifnot(inherits(try(nirs4all_fit(nirs4all_pipeline(learner =
 # SNV preserves width/order but its native matrix omits column labels, so
 # positional IDs are required for this preprocessing recipe.
 preprocessed <- nirs4all_pipeline(list(nirs4all_snv()),
-  nirs4all_group_sparse_pls(2L, unname(groups), 0.2))
+  nirs4all_group_sparse_pls(2L, unname(groups), keep_groups = 1L))
 transformed <- n4m::snv_transform(train)
 native_preprocessed <- n4m::n4m_method("group_sparse_pls", transformed, y,
-  2L, params = list(group_assignment = unname(groups), group_lambda = 0.2))
+  2L, params = list(group_assignment = unname(groups), keep_groups = 1L, mode = "regression"))
 expected_preprocessed <- as.numeric(
   sweep(n4m::snv_transform(held), 2L,
     as.numeric(native_preprocessed$x_mean)) %*%
@@ -110,7 +106,7 @@ if (nzchar(python)) {
   writeLines(as.character(jsonlite::toJSON(list(
     train = rows(train), held = rows(held), y = unname(as.numeric(y)),
     group_assignment = unname(as.integer(groups)),
-    n_components = 2L, group_lambda = 0.2),
+    n_components = 2L, keep_groups = 1L, mode = "regression"),
     auto_unbox = TRUE, digits = 17L)), request)
   output <- suppressWarnings(system2(python,
     c(shQuote(helper), shQuote(request), shQuote(response)),

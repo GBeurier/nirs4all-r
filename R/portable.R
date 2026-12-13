@@ -35,7 +35,7 @@
   cppls = list(class = "n4m.CPPLS", params = "gamma"),
   sparse_simpls = list(class = "n4m.SparseSIMPLS", params = "sparsity_lambda"),
   ecr = list(class = "n4m.ECR", params = "alpha"),
-  continuum_regression = list(class = "n4m.ContinuumRegression", params = "tau"),
+  continuum_regression = list(class = "n4m.ContinuumRegression", params = "alpha"),
   mir_pls = list(class = "n4m.MIRPLS", params = character()),
   fused_sparse_pls = list(class = "n4m.FusedSparsePLS",
     params = c("l1_lambda", "fusion_lambda")),
@@ -47,8 +47,8 @@
   n_pls = list(class = "n4m.NPLS", params = c("mode_j", "mode_k")),
   mb_pls = list(class = "n4m.MBPLS", params = "block_sizes"),
   group_sparse_pls = list(class = "n4m.GroupSparsePLS",
-    params = c("group_assignment", "group_lambda"),
-    positional = "group_assignment", strict_components = TRUE))
+    params = c("group_assignment", "keep_groups", "mode", "scale", "max_iter", "tol"),
+    positional = c("group_assignment", "keep_groups"), strict_components = TRUE))
 .nirs4all_portable_affine <- vapply(.nirs4all_portable_affine_specs,
   `[[`, character(1), "class")
 
@@ -69,38 +69,8 @@ nirs4all_portable_allowed_params <- function(params, allowed, label) {
   params
 }
 
-nirs4all_portable_selector <- function(method, n_components, method_params) {
-  if (!is.numeric(n_components))
-    stop("selector n_components must be a numeric integer", call. = FALSE)
-  if (!is.list(method_params))
-    stop("selector method_params must be a mapping", call. = FALSE)
-  if (!length(method_params)) names(method_params) <- character()
-  for (name in intersect(names(method_params), c("alpha_thresholds", "thresholds"))) {
-    value <- method_params[[name]]
-    if (is.list(value)) {
-      if (!length(value) || !all(vapply(value, function(item)
-          is.numeric(item) && length(item) == 1L && is.finite(item),
-          logical(1))))
-        stop("selector threshold vector must contain finite numbers", call. = FALSE)
-      method_params[[name]] <- unlist(value, use.names = FALSE)
-    }
-  }
-  step <- nirs4all_n4m_selector(method, n_components, method_params)
-  required <- character()
-  if (method %in% c("spa_select", "wvc_select", "stability_select",
-                    "random_frog_select", "ipw_select", "irf_select",
-                    "vip_spa_select"))
-    required <- c(required, "top_k")
-  seed <- if (method %in% c("uve_select", "emcuve_select"))
-    "noise_seed" else if (identical(method, "randomization_select"))
-    "randomization_seed" else if (method %in% c("random_frog_select",
-      "scars_select", "ga_select", "pso_select", "vissa_select",
-      "iriv_select", "irf_select")) "seed" else character()
-  required <- c(required, seed)
-  if (!all(required %in% names(step$params)))
-    stop("portable selector requires explicit top_k and random seed when applicable",
-         call. = FALSE)
-  step
+nirs4all_portable_selector <- function(method, method_params, n_components = NULL) {
+  nirs4all_n4m_selector(method, n_components, method_params)
 }
 
 nirs4all_portable_branch_plan <- function(branch_value) {
@@ -381,18 +351,19 @@ nirs4all_export_pipeline <- function(pipeline, format = c("json", "yaml"),
     if (identical(step$kind, "emsc"))
       return(list(class = "n4m.EMSC",
                   params = list(degree = step$degree)))
-    if (identical(step$kind, "spa"))
-      return(list(class = "n4m.SPA", params = list(
-        top_k = step$top_k, n_components = step$n_components)))
+    if (identical(step$kind, "spa")) {
+      .nirs4all_spa_profile(step$params)
+      return(list(class = "n4m.SPA", params = step$params))
+    }
     if (identical(step$kind, "n4m_selector")) {
-      step <- nirs4all_portable_selector(step$method, step$n_components,
-                                        step$params)
-      method_params <- step$params
-      if ("normalize" %in% names(method_params))
-        method_params$normalize <- as.logical(method_params$normalize)
+      step <- nirs4all_portable_selector(step$method, step$params)
+      specs <- .nirs4all_method_manifest(step$method)$params
+      arrays <- vapply(Filter(function(spec) endsWith(spec$type, "_array"), specs),
+        `[[`, "", "name")
+      for (key in intersect(arrays, names(step$params)))
+        step$params[[key]] <- as.list(step$params[[key]])
       return(list(class = "n4m.Selector", params = list(
-        method = step$method, n_components = step$n_components,
-        method_params = method_params)))
+        method = step$method, method_params = step$params)))
     }
     stop(sprintf("cross-language recipe export does not support step '%s'",
                  step$kind), call. = FALSE)
@@ -420,6 +391,8 @@ nirs4all_export_pipeline <- function(pipeline, format = c("json", "yaml"),
     params <- spec$params
     for (parameter_name in .nirs4all_portable_affine_specs[[spec$method]]$positional)
       params[[parameter_name]] <- unname(params[[parameter_name]])
+    if (!is.null(params$keep_groups))
+      params$keep_groups <- as.list(params$keep_groups)
     if (identical(spec$method, "ridge") && !is.null(params$ridge_lambda)) {
       params$alpha <- params$ridge_lambda
       params$ridge_lambda <- NULL
@@ -670,37 +643,17 @@ nirs4all_portable_parse_source <- function(source) {
         preprocessing[[length(preprocessing) + 1L]] <-
           list(type = "ExtendedMultiplicativeScatterCorrection", params = values)
       } else if (class_name %in% .nirs4all_portable_classes$spa) {
-        params <- nirs4all_portable_allowed_params(params,
-          c("top_k", "n_components"), "SPA")
-        if (!is.numeric(params$top_k) ||
-            (!is.null(params$n_components) && !is.numeric(params$n_components)))
-          stop("SPA parameters must be numeric integers", call. = FALSE)
-        values <- list(top_k = nirs4all_portable_number(params$top_k,
-          NULL, "top_k", integer = TRUE, minimum = 1L),
-          n_components = nirs4all_portable_number(params$n_components,
-            2L, "n_components", integer = TRUE, minimum = 1L))
-        do.call(nirs4all_spa, values)
+        values <- do.call(nirs4all_spa, params)$params
         preprocessing[[length(preprocessing) + 1L]] <-
           list(type = "SuccessiveProjectionsAlgorithm", params = values)
       } else if (class_name %in% .nirs4all_portable_classes$selector) {
         params <- nirs4all_portable_allowed_params(params,
           c("method", "n_components", "method_params"), "Selector")
-        if (is.null(params$method) || is.null(params$n_components) ||
-            is.null(params$method_params) ||
-            (is.list(params$method_params) &&
-             is.null(names(params$method_params))))
-          stop("Selector requires method, n_components and method_params",
-               call. = FALSE)
-        if (is.list(params$method_params) &&
-            "normalize" %in% names(params$method_params) &&
-            (!is.logical(params$method_params$normalize) ||
-             length(params$method_params$normalize) != 1L))
-          stop("portable selector normalize must be boolean", call. = FALSE)
-        selected <- nirs4all_portable_selector(params$method,
-          params$n_components, params$method_params)
+        if (is.null(params$method) || is.null(params$method_params))
+          stop("Selector requires an exact method and method_params", call. = FALSE)
+        selected <- do.call(nirs4all_portable_selector, params)
         preprocessing[[length(preprocessing) + 1L]] <- list(
           type = "N4MSelector", params = list(method = selected$method,
-            n_components = selected$n_components,
             method_params = selected$params))
       } else {
         stop(sprintf("unsupported portable class: %s", class_name), call. = FALSE)
@@ -735,6 +688,7 @@ nirs4all_portable_parse_source <- function(source) {
       model <- step
       method <- names(.nirs4all_portable_affine)[match(
         step$model$class, .nirs4all_portable_affine)]
+      .nirs4all_refuse_obsolete_model_params(method, step$model$params)
       model$params <- nirs4all_portable_allowed_params(
         nirs4all_portable_or(step$model$params, list()),
         c(if (identical(method, "ridge")) character() else "n_components",

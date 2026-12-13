@@ -6,12 +6,12 @@ y <- 0.9 + 0.6 * X[, 3L] - 0.4 * X[, 9L]
 train <- X[1:28, , drop = FALSE]
 validation <- X[29:37, , drop = FALSE]
 recipes <- list(
-  direct = nirs4all_pipeline(list(nirs4all_spa(5L, 2L)),
+  direct = nirs4all_pipeline(list(nirs4all_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L)),
                              nirs4all_pls(2L)),
-  sequential = nirs4all_pipeline(list(nirs4all_spa(5L, 2L),
+  sequential = nirs4all_pipeline(list(nirs4all_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L),
     nirs4all_msc()), nirs4all_pls(2L)),
   branch = nirs4all_pipeline(list(nirs4all_concat(list(
-    selected = list(nirs4all_spa(5L, 2L)),
+    selected = list(nirs4all_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L)),
     baseline = list(nirs4all_snv())))), nirs4all_pls(2L)))
 python <- Sys.getenv("NIRS4ALL_METHODS_PYTHON")
 python_root <- Sys.getenv("NIRS4ALL_PYTHON_FULL_ROOT")

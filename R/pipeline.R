@@ -98,113 +98,63 @@ nirs4all_emsc <- function(degree = 2L) {
             class = "nirs4all_step")
 }
 
-#' Define a train-fitted n4m SPA variable-selection step
+#' Define a train-fitted SPA step
 #'
-#' Successive Projections Algorithm selects wavelengths using the training
-#' predictors and target. The selected column indices are stored in the fitted
-#' pipeline and reused unchanged for validation and prediction.
-#' @param top_k Number of input features to retain.
-#' @param n_components Number of PLS components used by the n4m selector.
+#' Selects on training data with an explicit Methods profile. The published
+#' authors profile can return a variable number of features. The auswahl
+#' compatibility profile requires an explicit top_k.
+#' @param ... Unused. Positional arguments from earlier releases are refused.
+#' @param profile Either "authors" or "auswahl_0_9".
+#' @param m_min,m_max,autoscaling,elimination Optional authors-profile parameters.
+#' @param top_k,n_components,cv,scale Optional auswahl parameters, with top_k required.
 #' @export
-nirs4all_spa <- function(top_k, n_components = 2L) {
-  positive_integer <- function(value) is.numeric(value) && length(value) == 1L &&
-    is.finite(value) && value >= 1L && value <= .Machine$integer.max &&
-    value == floor(value)
-  if (!positive_integer(top_k) || !positive_integer(n_components))
-    stop("top_k and n_components must be positive integers", call. = FALSE)
-  structure(list(kind = "spa", top_k = as.integer(top_k),
-                 n_components = as.integer(n_components)),
-            class = "nirs4all_step")
+nirs4all_spa <- function(..., profile, m_min = NULL, m_max = NULL,
+    autoscaling = NULL, elimination = NULL, top_k = NULL, n_components = NULL,
+    cv = NULL, scale = NULL) {
+  if (...length() || missing(profile))
+    stop("SPA changed in Methods 1.7. Specify profile and named parameters, e.g. profile = 'auswahl_0_9', top_k = 5L, n_components = 2L",
+         call. = FALSE)
+  params <- Filter(Negate(is.null), list(profile = profile, m_min = m_min, m_max = m_max,
+    autoscaling = autoscaling, elimination = elimination, top_k = top_k,
+    n_components = n_components, cv = cv, scale = scale))
+  params <- .nirs4all_method_params(.nirs4all_method_manifest("selection.spa"), params)
+  .nirs4all_spa_profile(params)
+  structure(list(kind = "spa", params = params), class = "nirs4all_step")
 }
 
-# The dispatcher currently exposes 25 names despite describing 24 selectors.
-# This is an input schema, not a claim of per-method cross-language parity.
-.nirs4all_selector_params <- list(
-  spa_select = "top_k", cars_select = c("n_iterations", "min_features"),
-  interval_select = c("interval_width", "step"), stability_select = "top_k",
-  uve_select = c("noise_features", "noise_seed"),
-  random_frog_select = c("n_iterations", "initial_size", "min_size",
-                         "max_size", "top_k", "seed"),
-  scars_select = c("n_iterations", "min_features", "sample_fraction", "seed"),
-  ga_select = c("n_generations", "population_size", "min_features",
-                "max_features", "mutation_rate", "seed"),
-  pso_select = c("n_swarm", "n_iterations", "w", "c1", "c2", "v_max", "seed"),
-  vissa_select = c("n_iterations", "n_submodels", "ratio_kept", "threshold",
-                   "floor_probability", "seed"),
-  shaving_select = c("n_steps", "min_features", "shave_fraction"),
-  bve_select = c("n_steps", "min_features"),
-  t2_select = c("alpha_thresholds", "min_selected"),
-  wvc_select = c("top_k", "normalize"),
-  wvc_threshold_select = c("normalize", "threshold", "threshold_factor",
-                           "min_selected"),
-  emcuve_select = c("noise_features", "noise_seed", "n_ensembles",
-                    "vote_threshold"),
-  randomization_select = c("n_permutations", "randomization_seed", "alpha"),
-  bipls_select = c("interval_width", "min_intervals"),
-  sipls_select = c("interval_width", "combination_size"),
-  rep_select = c("n_steps", "min_features", "remove_count"),
-  ipw_select = c("n_iterations", "top_k", "damping", "weight_floor"),
-  st_select = c("thresholds", "min_selected"),
-  iriv_select = c("max_rounds", "seed"),
-  irf_select = c("n_iterations", "window_size", "initial_intervals", "top_k", "seed"),
-  vip_spa_select = c("vip_threshold", "top_k"))
+.nirs4all_spa_profile <- function(params) {
+  profile <- params[["profile"]]
+  authors <- c("m_min", "m_max", "autoscaling", "elimination", "validation_fold")
+  auswahl <- c("top_k", "n_components", "cv", "scale")
+  if (is.null(profile) || (identical(profile, "authors") && any(auswahl %in% names(params))) ||
+      (identical(profile, "auswahl_0_9") &&
+       (any(authors %in% names(params)) || is.null(params$top_k) || params$top_k < 1L)))
+    stop("SPA requires the explicit authors profile with authors parameters or the auswahl_0_9 profile with positive top_k",
+         call. = FALSE)
+}
 
 #' Define a train-fitted native n4m variable selector
 #'
-#' The selector sees only the training matrix and target. Its returned
-#' `selected_indices` are checked, stored, and projected in original spectral
-#' order on every later matrix. Methods with internal validation use n4m's
-#' native validation plan. Availability here does not imply qualified portable
-#' parity for each algorithm.
-#' @param method One of the n4m dispatcher selector names ending in `_select`.
-#' @param n_components Positive native component count.
+#' The selector fits on training rows. Its selected indices are stored and
+#' projected in input column order. The loaded Methods manifest defines the
+#' parameters and the native estimator executes the selection.
+#' @param method Exact Methods catalog ID for a selector, e.g. "selection.wvc".
+#' @param n_components Optional component count for methods declaring that parameter.
 #' @param params Named list of native method parameters.
 #' @export
-nirs4all_n4m_selector <- function(method, n_components = 2L, params = list()) {
-  if (!is.character(method) || length(method) != 1L || is.na(method) ||
-      !(method %in% names(.nirs4all_selector_params)))
-    stop("unsupported n4m selector", call. = FALSE)
-  positive_integer <- function(value) is.numeric(value) && length(value) == 1L &&
-    is.finite(value) && value >= 1L && value <= .Machine$integer.max &&
-    value == floor(value)
-  if (!positive_integer(n_components))
-    stop("n_components must be a positive integer", call. = FALSE)
-  allowed <- .nirs4all_selector_params[[method]]
-  if (!is.list(params) || (length(params) &&
-      (is.null(names(params)) || anyNA(names(params)) ||
-       any(!nzchar(names(params))) || anyDuplicated(names(params)) ||
-       !all(names(params) %in% allowed))))
-    stop("unsupported or duplicate n4m selector parameter", call. = FALSE)
-  if (!length(params)) names(params) <- character()
-  vectors <- c("alpha_thresholds", "thresholds")
-  integers <- c("top_k", "n_iterations", "min_features", "interval_width",
-    "step", "noise_features", "noise_seed", "initial_size", "min_size",
-    "max_size", "seed", "n_generations", "population_size", "n_swarm",
-    "n_submodels", "n_steps", "min_selected", "normalize", "n_ensembles",
-    "n_permutations", "randomization_seed", "min_intervals", "combination_size",
-    "remove_count", "max_rounds", "window_size", "initial_intervals")
-  seeds <- c("seed", "noise_seed", "randomization_seed")
-  for (name in names(params)) {
-    value <- params[[name]]
-    if (!(is.numeric(value) || (identical(name, "normalize") && is.logical(value))) ||
-        !length(value) || anyNA(value) || any(!is.finite(value)) ||
-        (length(value) != 1L && !(name %in% vectors)))
-      stop(sprintf("invalid n4m selector parameter '%s'", name), call. = FALSE)
-    if (name %in% integers &&
-        (any(value != floor(value)) || any(value < if (name %in% c(seeds, "normalize")) 0 else 1) ||
-         any(value > .Machine$integer.max)))
-      stop(sprintf("invalid integer selector parameter '%s'", name), call. = FALSE)
-    if (identical(name, "normalize") && !(value %in% c(0, 1)))
-      stop("normalize must be TRUE or FALSE", call. = FALSE)
-    if (name %in% integers) params[[name]] <- as.integer(value)
-    if (name %in% vectors) params[[name]] <- as.numeric(value)
+nirs4all_n4m_selector <- function(method, n_components = NULL, params = list()) {
+  manifest <- .nirs4all_method_manifest(method)
+  if (!"selector" %in% unlist(manifest$roles, use.names = FALSE))
+    stop("method must declare the selector role", call. = FALSE)
+  .nirs4all_role_map(params, "Selector parameters")
+  if (!is.null(n_components)) {
+    if ("n_components" %in% names(params))
+      stop("Specify n_components only once", call. = FALSE)
+    params$n_components <- n_components
   }
-  if (method %in% c("t2_select", "st_select") &&
-      is.null(params[[if (identical(method, "t2_select"))
-        "alpha_thresholds" else "thresholds"]]))
-    stop("selector requires a threshold vector", call. = FALSE)
-  structure(list(kind = "n4m_selector", method = method,
-                 n_components = as.integer(n_components), params = params),
+  params <- .nirs4all_method_params(manifest, params)
+  if (identical(method, "selection.spa")) .nirs4all_spa_profile(params)
+  structure(list(kind = "n4m_selector", method = method, params = params),
             class = "nirs4all_step")
 }
 
@@ -363,20 +313,12 @@ nirs4all_transform <- function(X, steps, step_states = NULL) {
           stop("EMSC requires a fitted training reference", call. = FALSE)
         n4m::emsc_transform(X, reference, step$degree)
       },
-      spa = {
-        selected <- step_states[[index]]
-        if (!is.integer(selected) || length(selected) != step$top_k ||
-            anyNA(selected) || anyDuplicated(selected) ||
-            any(selected < 1L | selected > ncol(X)))
-          stop("SPA requires valid fitted feature indices", call. = FALSE)
-        # Python's SelectorMixin projects in original feature order.
-        X[, sort(selected), drop = FALSE]
-      },
+      spa = ,
       n4m_selector = {
         selected <- step_states[[index]]
         if (!is.integer(selected) || !length(selected) || anyNA(selected) ||
             anyDuplicated(selected) || any(selected < 1L | selected > ncol(X)))
-          stop("n4m selector requires valid fitted feature indices", call. = FALSE)
+          stop("Selector requires valid fitted feature indices", call. = FALSE)
         X[, sort(selected), drop = FALSE]
       },
       concat = {
@@ -413,34 +355,18 @@ nirs4all_fit_transform <- function(X, steps, y = NULL) {
       states[[index]] <- n4m::msc_fit(X)
     if (identical(steps[[index]]$kind, "emsc"))
       states[[index]] <- n4m::emsc_fit(X, steps[[index]]$degree)
-    if (identical(steps[[index]]$kind, "spa")) {
+    if (steps[[index]]$kind %in% c("spa", "n4m_selector")) {
       step <- steps[[index]]
       if (!is.numeric(y) || is.matrix(y) || length(y) != nrow(X) ||
           anyNA(y) || any(!is.finite(y)))
-        stop("SPA requires a finite numeric training target", call. = FALSE)
-      if (step$top_k > ncol(X) ||
-          step$n_components > min(nrow(X) - 1L, ncol(X)))
-        stop("SPA parameters exceed the training matrix dimensions", call. = FALSE)
-      selected <- n4m::spa_select(X, y, step$n_components, step$top_k)$selected_indices
-      states[[index]] <- as.integer(selected)
-    }
-    if (identical(steps[[index]]$kind, "n4m_selector")) {
-      step <- steps[[index]]
-      if (!is.numeric(y) || is.matrix(y) || length(y) != nrow(X) ||
-          anyNA(y) || any(!is.finite(y)))
-        stop("n4m selector requires a finite numeric training target", call. = FALSE)
-      if (step$n_components > min(nrow(X) - 1L, ncol(X)))
-        stop("selector n_components exceeds the training matrix rank", call. = FALSE)
-      if (!is.null(step$params$top_k) && step$params$top_k > ncol(X))
-        stop("selector top_k exceeds the input feature count", call. = FALSE)
-      result <- n4m::n4m_method(step$method, X, y,
-                                step$n_components, params = step$params)
-      selected <- result$selected_indices
-      if (!is.numeric(selected) || !length(selected) || anyNA(selected) ||
-          any(!is.finite(selected)) || any(selected != floor(selected)) ||
-          any(selected < 1L | selected > ncol(X)) || anyDuplicated(selected))
-        stop("n4m selector returned invalid selected_indices", call. = FALSE)
-      states[[index]] <- as.integer(selected)
+        stop("Selector requires a finite numeric training target", call. = FALSE)
+      method <- if (identical(step$kind, "spa")) "selection.spa" else step$method
+      if (is.null(step$params) || !is.null(step$n_components))
+        stop("Refitting this historical selector requires an explicit Methods 1.7 recipe",
+             call. = FALSE)
+      estimator <- do.call(n4m::n4m_constructor(method), step$params)
+      fitted <- n4m::n4m_estimator_fit(estimator, X = X, y = y)
+      states[[index]] <- as.integer(n4m::n4m_selected_indices(fitted))
     }
     if (identical(steps[[index]]$kind, "concat")) {
       branch_fits <- lapply(steps[[index]]$branches, function(branch)

@@ -4,7 +4,7 @@ import json
 import sys
 
 import numpy as np
-from n4m.feature_selection.wrapper import SPA
+from n4m.roles import SPA
 from pls4all.sklearn import PLSRegression
 
 
@@ -13,7 +13,7 @@ def main() -> None:
         request = json.load(stream)
     X = np.asarray(request["X"], dtype=np.float64)
     y = np.asarray(request["y"], dtype=np.float64)
-    selector = SPA(request["top_k"], n_components=request["n_components"])
+    selector = SPA(profile="auswahl_0_9", top_k=request["top_k"], n_components=request["n_components"])
     selector.fit(X, y)
     validation = np.asarray(request["validation"], dtype=np.float64)
     train_selected = selector.transform(X)

@@ -10,8 +10,7 @@ train <- X[1:28, , drop = FALSE]
 held <- X[29:37, , drop = FALSE]
 
 for (method in names(cases)) {
-  pipeline <- nirs4all_pipeline(list(nirs4all_n4m_selector(method, 2L,
-    cases[[method]])), nirs4all_pls(1L))
+  pipeline <- nirs4all_pipeline(list(nirs4all_n4m_selector(method, params = cases[[method]])), nirs4all_pls(1L))
   fitted <- nirs4all_fit(pipeline, train, y[1:28])
   bundle <- nirs4all_export_trained_pipeline(fitted)
   document <- jsonlite::fromJSON(bundle, simplifyVector = FALSE)
@@ -36,13 +35,13 @@ matrix_rows <- function(value) lapply(seq_len(nrow(value)), function(index)
   unname(as.list(as.numeric(value[index, ]))))
 profiles <- list(
   direct = nirs4all_pipeline(list(nirs4all_n4m_selector(
-    "wvc_select", 2L, list(top_k = 5L, normalize = FALSE))),
+    "selection.wvc", 2L, list(top_k = 5L, normalize = FALSE))),
     nirs4all_pls(2L)),
   sequential = nirs4all_pipeline(list(nirs4all_snv(),
-    nirs4all_n4m_selector("interval_select", 2L,
-      list(interval_width = 3L, step = 1L))), nirs4all_pls(2L)),
+    nirs4all_n4m_selector("selection.interval_select", 2L,
+      list(interval_width = 3L, interval_step = 1L))), nirs4all_pls(2L)),
   branch = nirs4all_pipeline(list(nirs4all_concat(list(
-    native = list(nirs4all_n4m_selector("wvc_select", 2L,
+    native = list(nirs4all_n4m_selector("selection.wvc", 2L,
       list(top_k = 5L))), baseline = list(nirs4all_snv())))),
     nirs4all_pls(2L)))
 for (name in names(profiles)) {
@@ -128,8 +127,8 @@ bad_hash$model$sha256 <- paste0(
   substring(document$model$sha256, 2L))
 stopifnot(inherits(try(nirs4all_import_trained_pipeline(as.character(
   jsonlite::toJSON(bad_hash, auto_unbox = TRUE))), silent = TRUE), "try-error"))
-mixed <- nirs4all_pipeline(list(nirs4all_spa(5L, 2L),
-  nirs4all_n4m_selector("wvc_select", 2L, list(top_k = 3L))),
+mixed <- nirs4all_pipeline(list(nirs4all_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L),
+  nirs4all_n4m_selector("selection.wvc", 2L, list(top_k = 3L))),
   nirs4all_pls(1L))
 stopifnot(inherits(try(nirs4all_export_trained_pipeline(
   nirs4all_fit(mixed, train, y[1:28])), silent = TRUE), "try-error"))

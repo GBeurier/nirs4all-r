@@ -38,8 +38,20 @@ oracles <- list(
     2.8049728965967744, 3.1448988031120866, 3.31423446131802,
     3.2650219582328615, 3.0107752745972087, 2.598195461424126,
     2.1250778270364705, 1.7471420175581154, 1.6078804126152153))
+# Methods 1.7.0 / ABI 2.29.0, Python pls4all C ABI, binary64. The
+# earlier oracle above remains evidence for the historical profiles.
+oracles$ridge_pls <- c(2.4871402565440857, 2.3124032506664176, 2.4566031841806826,
+  2.7916096614929593, 3.1079109946588934, 3.2551847761132384,
+  3.189274179285346, 2.933264661783724, 2.541676745846173,
+  2.1115336172693784, 1.7873850878184259, 1.695333558827818)
+oracles$continuum_regression <- c(2.478244096105412, 2.289029450922576, 2.4370260678853013,
+  2.7925548880446707, 3.137596939602978, 3.309482767338796,
+  3.2519700142826182, 2.981214114789616, 2.5545306667153573,
+  2.0823592407232265, 1.7274225797281912, 1.6278891483483928)
+
 for (method in names(oracles)) {
-  params <- if (identical(method, "ridge")) list(ridge_lambda = 0.5) else list()
+  params <- switch(method, ridge = list(ridge_lambda = 0.5),
+    continuum_regression = list(alpha = 0.5), list())
   fitted <- nirs4all_fit(nirs4all_pipeline(
     learner = nirs4all_n4m_method(method, n_components = 2L,
                                  params = params)), X, y)

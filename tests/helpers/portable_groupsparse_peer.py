@@ -24,18 +24,14 @@ def main(request_path: str, response_path: str) -> None:
     if model["class"] != "n4m.GroupSparsePLS":
         raise ValueError("unexpected model class")
     params = model["params"]
-    if set(params) != {"n_components", "group_assignment", "group_lambda"}:
+    if set(params) != {"n_components", "group_assignment", "keep_groups", "mode", "scale", "max_iter", "tol"}:
         raise ValueError("GroupSparsePLS recipe must carry every wire parameter")
     groups = params["group_assignment"]
     if not isinstance(groups, list) or len(groups) != train.shape[1]:
         raise ValueError("group_assignment must follow the transformed feature axis")
     if any(type(group) is not int or group < 0 for group in groups):
         raise ValueError("group_assignment must contain nonnegative integer IDs")
-    estimator = GroupSparsePLS(
-        n_components=params["n_components"],
-        group_assignment=groups,
-        group_lambda=params["group_lambda"],
-    )
+    estimator = GroupSparsePLS(**params)
     estimator.fit(train, np.asarray(request["y"], dtype=np.float64))
     predictions = np.asarray(estimator.predict(held), dtype=np.float64).reshape(-1)
     Path(response_path).write_text(

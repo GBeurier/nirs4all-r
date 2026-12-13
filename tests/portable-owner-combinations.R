@@ -64,7 +64,7 @@ cases <- list(
       list(block_sizes = c(4L, 4L, 4L))))),
   branch_group_sparse = list(classification = FALSE, branch = TRUE,
     pipeline = nirs4all_pipeline(list(branches()),
-      nirs4all_group_sparse_pls(2L, groups, 0.2))))
+      nirs4all_group_sparse_pls(2L, groups, keep_groups = 1L))))
 
 # Manual baselines FIRST (both scopes, every case), before any owner call. Training
 # scope: all rows fitted, scored on raw X; holdout: fit rows only, raw validation X.

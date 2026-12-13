@@ -22,7 +22,7 @@ refused <- function(expr, pattern, label) {
 }
 
 pls <- nirs4all_pipeline(list(nirs4all_snv()), nirs4all_pls(n_components = 2L))
-spa <- nirs4all_pipeline(list(nirs4all_spa(n_components = 2L, top_k = 4L)),
+spa <- nirs4all_pipeline(list(nirs4all_spa(profile = "auswahl_0_9", n_components = 2L, top_k = 4L)),
                          nirs4all_lm())
 plsda <- nirs4all_pipeline(list(nirs4all_snv()), nirs4all_sparse_pls_da(n_components = 2L))
 fitted <- nirs4all_fit(pls, X, y)

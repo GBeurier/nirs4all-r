@@ -36,8 +36,13 @@ classes <- c(
   continuum_regression = "n4m.ContinuumRegression",
   mir_pls = "n4m.MIRPLS")
 
+# Methods 1.7.0 / ABI 2.29.0, Python pls4all C ABI, binary64. The
+# earlier oracle above remains evidence for the historical profiles.
+expected$ridge_pls <- c(1.0198316595260775, 2.1663592175515474, 0.9217940505573636)
+expected$continuum_regression <- c(0.9908421322688001, 2.21850303648621, 0.9364520576202215)
+
 for (method in names(expected)) {
-  original <- nirs4all_pipeline(learner = nirs4all_n4m_method(method))
+  original <- nirs4all_pipeline(learner = nirs4all_n4m_method(method, params = if (method == "continuum_regression") list(alpha = 0.5) else list()))
   for (format in c("json", "yaml")) {
     recipe <- nirs4all_export_pipeline(original, format)
     stopifnot(identical(tail(nirs4all_portable_class_names(

@@ -8,7 +8,7 @@ y <- 1.3 + 0.7 * X[, 2L] - 0.4 * X[, 6L]
 methods <- c("ridge", "ridge_pls", "robust_pls", "cppls",
              "sparse_simpls", "ecr", "continuum_regression", "mir_pls")
 for (method in methods) {
-  learner <- nirs4all_n4m_method(method, 2L)
+  learner <- nirs4all_n4m_method(method, 2L, params = if (method == "continuum_regression") list(alpha = 0.5) else list())
   pipeline <- nirs4all_pipeline(learner = learner)
   fitted <- nirs4all_fit(pipeline, X, y)
   expected <- predict(fitted, X_test)

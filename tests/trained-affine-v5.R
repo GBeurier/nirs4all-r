@@ -8,7 +8,7 @@ held <- X[c(2L, 8L, 17L), , drop = FALSE] + 0.031
 params <- list(
   ridge = list(), ridge_pls = list(), robust_pls = list(),
   cppls = list(), sparse_simpls = list(), ecr = list(),
-  continuum_regression = list(), mir_pls = list(),
+  continuum_regression = list(alpha = 0.5), mir_pls = list(),
   fused_sparse_pls = list(),
   bagging_pls = list(n_estimators = 7L, seed = 13L),
   boosting_pls = list(n_estimators = 7L, learning_rate = 0.3),
@@ -96,11 +96,11 @@ profiles <- list(
   emsc = nirs4all_pipeline(list(nirs4all_emsc()),
     nirs4all_n4m_method("bagging_pls", params = list(
       n_estimators = 7L, seed = 13L))),
-  spa = nirs4all_pipeline(list(nirs4all_spa(5L, 2L)),
+  spa = nirs4all_pipeline(list(nirs4all_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L)),
     nirs4all_n4m_method("bagging_pls", params = list(
       n_estimators = 7L, seed = 13L))),
   selector = nirs4all_pipeline(list(nirs4all_n4m_selector(
-    "wvc_select", 2L, list(top_k = 5L))),
+    "selection.wvc", 2L, list(top_k = 5L))),
     nirs4all_n4m_method("random_subspace_pls", params = list(
       n_estimators = 7L, features_per_subspace = 5L, seed = 13L))),
   branch = nirs4all_pipeline(list(nirs4all_concat(list(
@@ -162,3 +162,18 @@ bad$model$payload <- jsonlite::base64_enc(bytes)
 bad$model$sha256 <- digest::digest(bytes, algo = "sha256", serialize = FALSE)
 stopifnot(inherits(try(nirs4all_import_trained_pipeline(emit(bad)),
   silent = TRUE), "try-error"))
+
+# A valid old assertion and checksums cannot make an obsolete fit recipe current.
+for (method in c("continuum_regression", "group_sparse_pls")) {
+  spec <- if (identical(method, "continuum_regression")) list(alpha = 0.5) else
+    list(group_assignment = rep(0:2, each = 4L), keep_groups = 2L, mode = "regression")
+  fit <- nirs4all_fit(nirs4all_pipeline(learner =
+    nirs4all_n4m_method(method, params = spec)), X, y)
+  doc <- jsonlite::fromJSON(nirs4all_export_trained_pipeline(fit), simplifyVector = FALSE)
+  state <- jsonlite::fromJSON(doc$manifest_json, simplifyVector = FALSE)
+  legacy <- if (identical(method, "continuum_regression")) "tau" else "group_lambda"
+  state$recipe$pipeline[[1L]]$model$params[[legacy]] <- 0.2
+  err <- tryCatch(nirs4all_import_trained_pipeline(emit(rehash(doc, state))), error = conditionMessage)
+  stopifnot(is.character(err), grepl(paste("Historical", legacy), err, fixed = TRUE) ||
+    grepl("Historical continuum tau", err, fixed = TRUE))
+}

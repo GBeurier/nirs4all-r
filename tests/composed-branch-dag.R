@@ -16,7 +16,7 @@ if (available) {
   y <- 2 + 0.7 * X[, 2L] - 0.4 * X[, 6L] + 0.25 * X[, 9L]
   names(y) <- ids
   pipeline <- nirs4all_pipeline(list(
-    nirs4all_spa(top_k = 6L, n_components = 2L),
+    nirs4all_spa(profile = "auswahl_0_9", top_k = 6L, n_components = 2L),
     nirs4all_concat(list(
       scatter = list(nirs4all_msc(), nirs4all_detrend(1L)),
       normalized = list(nirs4all_snv()))),

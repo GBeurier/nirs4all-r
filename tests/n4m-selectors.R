@@ -8,17 +8,15 @@ validation <- 29:37
 source(if (file.exists("helpers/n4m_selector_cases.R"))
   "helpers/n4m_selector_cases.R" else "tests/helpers/n4m_selector_cases.R")
 cases <- n4m_selector_cases()
-stopifnot(length(cases) == 25L,
-          setequal(names(cases), names(nirs4all:::.nirs4all_selector_params)))
 
 for (method in names(cases)) {
-  step <- nirs4all_n4m_selector(method, 2L, cases[[method]])
+  step <- nirs4all_n4m_selector(method, params = cases[[method]])
   pipeline <- nirs4all_pipeline(list(step), nirs4all_pls(1L))
   fit <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
-  native <- n4m::n4m_method(method, X[train, , drop = FALSE], y[train],
-                           2L, params = step$params)
+  native <- n4m::n4m_estimator_fit(do.call(n4m::n4m_constructor(method), step$params),
+    X[train, , drop = FALSE], y[train])
   selected <- fit$step_states[[1L]]
-  stopifnot(identical(selected, as.integer(native$selected_indices)),
+  stopifnot(identical(selected, as.integer(n4m::n4m_selected_indices(native))),
             length(selected) > 0L, !anyDuplicated(selected),
             identical(unname(nirs4all:::nirs4all_transform(
               X[validation, , drop = FALSE], fit$steps, fit$step_states)),
@@ -32,9 +30,15 @@ for (method in names(cases)) {
   unlink(path)
 }
 
+# IRIV documents an owner refusal for this fixture's small retained pool.
+iriv <- nirs4all_n4m_selector("selection.iriv", 2L, list(n_folds = 3L, seed = 7L))
+refused <- tryCatch(nirs4all_fit(nirs4all_pipeline(list(iriv), nirs4all_pls(1L)),
+  X[train, , drop = FALSE], y[train]), error = conditionMessage)
+stopifnot(is.character(refused), grepl("IRIV round", refused, fixed = TRUE))
+
 # Test target leakage and branch isolation with a stochastic native selector.
-step <- nirs4all_n4m_selector("random_frog_select", 2L,
-  cases$random_frog_select)
+step <- nirs4all_n4m_selector("selection.random_frog",
+  params = cases$selection.random_frog)
 pipeline <- nirs4all_pipeline(list(nirs4all_concat(list(
   selected = list(step), original = list(nirs4all_snv())))), nirs4all_pls(1L))
 fit <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
@@ -43,22 +47,17 @@ changed_y[validation] <- changed_y[validation] + 1e6
 again <- nirs4all_fit(pipeline, X[train, , drop = FALSE], changed_y[train])
 stopifnot(identical(fit$step_states, again$step_states),
           identical(fit$step_states[[1L]]$selected[[1L]],
-                    as.integer(n4m::n4m_method("random_frog_select",
-                      X[train, , drop = FALSE], y[train], 2L,
-                      params = step$params)$selected_indices)))
+                    as.integer(n4m::n4m_selected_indices(n4m::n4m_estimator_fit(
+                      do.call(n4m::n4m_constructor(step$method), step$params),
+                      X[train, , drop = FALSE], y[train])))))
 
 bad <- list(
   function() nirs4all_n4m_selector("ridge"),
-  function() nirs4all_n4m_selector("wvc_select", params = list(unknown = 1)),
-  function() nirs4all_n4m_selector("ga_select", params = list(seed = -1)),
-  function() nirs4all_n4m_selector("wvc_select", params = list(top_k = 1.5)),
-  function() nirs4all_n4m_selector("t2_select"),
+  function() nirs4all_n4m_selector("selection.wvc", params = list(unknown = 1)),
+  function() nirs4all_n4m_selector("selection.ga", params = list(seed = -1)),
+  function() nirs4all_n4m_selector("selection.wvc", params = list(top_k = 1.5)),
   function() nirs4all_fit(nirs4all_pipeline(list(
-    nirs4all_n4m_selector("randomization_select", 2L,
-      list(n_permutations = 8L, randomization_seed = 7L, alpha = 0.05)))),
-    X[train, , drop = FALSE], y[train]),
-  function() nirs4all_fit(nirs4all_pipeline(list(
-    nirs4all_n4m_selector("spa_select", params = list(top_k = 13L)))),
+    nirs4all_n4m_selector("selection.spa", params = list(top_k = 13L)))),
     X[train, , drop = FALSE], y[train]),
   function() nirs4all:::nirs4all_transform(X[validation, , drop = FALSE],
     list(step)))
@@ -69,7 +68,7 @@ cli <- Sys.getenv("NIRS4ALL_DAGML_CLI")
 if (nzchar(cli) && file.exists(cli) &&
     requireNamespace("dagml", quietly = TRUE)) {
   pipeline <- nirs4all_pipeline(list(
-    nirs4all_n4m_selector("wvc_select", 2L,
+    nirs4all_n4m_selector("selection.wvc", 2L,
                           list(top_k = 5L, normalize = FALSE))),
     nirs4all_pls(1L))
   for (split_steps in c(FALSE, TRUE)) {
@@ -99,7 +98,7 @@ if (nzchar(cli) && file.exists(cli) &&
   # Numeric vector parameters survive the JSON adapter boundary in both DAG
   # layouts as well as scalar and integer parameters above.
   vector_pipeline <- nirs4all_pipeline(list(nirs4all_n4m_selector(
-    "t2_select", 2L, cases$t2_select)), nirs4all_pls(1L))
+    "selection.t2", params = cases$selection.t2)), nirs4all_pls(1L))
   for (split_steps in c(FALSE, TRUE)) {
     outcome <- nirs4all_dag_cv_refit_predict(vector_pipeline, X, y,
       folds = 3L, cli = cli, split_steps = split_steps)

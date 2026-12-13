@@ -67,7 +67,7 @@ y <- as.numeric(X[, 4] - 2 * X[, 17] + rnorm(40, sd = 0.01))
 train <- 1:30
 held <- X[31:40, ]
 pipeline <- nirs4all_pipeline(list(nirs4all_msc(), nirs4all_savgol(5L, 2L, 1L),
-                                   nirs4all_spa(top_k = 6L, n_components = 3L)),
+                                   nirs4all_spa(profile = "auswahl_0_9", top_k = 6L, n_components = 3L)),
                               nirs4all_pls(n_components = 2L))
 legacy <- nirs4all_fit(pipeline, X[train, ], y[train])
 stopifnot(identical(legacy$preprocessing_owner, "external_r"))

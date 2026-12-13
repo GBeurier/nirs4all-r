@@ -358,3 +358,16 @@ refused(nirs4all_import_trained_pipeline(as.character(jsonlite::toJSON(list(
   schema = "nirs4all.n4m.trained_pipeline.v4", manifest_json = manifest,
   manifest_sha256 = digest::digest(manifest, algo = "sha256", serialize = FALSE),
   model = list()), auto_unbox = TRUE))), "contains the JSON escape \\u0000 (NUL)")
+
+# An explicit eps records the historical correlation-weighted method.
+old_vsn <- list(class = "n4m:preprocessing.scatter.vsn", params = list(eps = 1e-12))
+current_vsn <- list(class = "n4m:preprocessing.scatter.correlation_weighted_snv",
+  params = old_vsn$params)
+ridge_step <- "n4m:models.regularized.ridge"
+old_fit <- nirs4all_fit_role_recipe(list(pipeline = list(old_vsn, ridge_step)), x_train, y_train)
+current_fit <- nirs4all_fit_role_recipe(list(pipeline = list(current_vsn, ridge_step)), x_train, y_train)
+stopifnot(identical(nirs4all_preprocess(old_fit, x_test), nirs4all_preprocess(current_fit, x_test)),
+  identical(nirs4all_predict(nirs4all_import_trained_pipeline(
+    nirs4all_export_trained_pipeline(old_fit)), x_test), nirs4all_predict(current_fit, x_test)))
+refused(nirs4all_fit_role_recipe(list(pipeline = list("n4m:preprocessing.scatter.vsn", ridge_step)),
+  x_train, y_train), "requires an explicit compat profile")

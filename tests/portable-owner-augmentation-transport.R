@@ -149,13 +149,13 @@ stopifnot(identical(sent$profile, feature_profile),
           !grepl("fit_inputs_v1|blocks\"|feature_groups|groups\"", raw_request()))
 group <- list(pipeline = list(list(class = "n4m.SNV"), list(model = list(
   class = "n4m.GroupSparsePLS", params = list(n_components = 2L,
-    group_assignment = c(0L, 0L, 1L, 1L, 2L, 2L, 3L, 3L), group_lambda = 0.2)))))
+    group_assignment = c(0L, 0L, 1L, 1L, 2L, 2L, 3L, 3L), keep_groups = list(1L), mode = "regression")))))
 reset(); run(group)
 sent <- request()
 params <- sent$definition$pipeline[[2L]]$model$params
 stopifnot(identical(sent$profile, feature_profile),
           identical(params$group_assignment, as.list(c(0L, 0L, 1L, 1L, 2L, 2L, 3L, 3L))),
-          identical(params$group_lambda, 0.2),
+          identical(as.integer(unlist(params$keep_groups)), 1L),
           !grepl("fit_inputs_v1|feature_groups|\"groups\"|\"blocks\"", raw_request()))
 # Augmentation together with extra fit inputs is still the same standalone profile.
 both <- mbpls

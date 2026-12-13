@@ -21,8 +21,9 @@ space the learner receives, with an optional non-negative \code{di_lambda}.
 Target-domain spectra are used at fit time; using evaluation spectra is
 transductive and must be intentional. Group-sparse PLS requires
 \code{group_assignment}: one non-negative integer ID per transformed feature;
-optional names must match transformed feature names in order. Its
-\code{group_lambda} is finite and non-negative.}
+optional names must match transformed feature names in order. The model accepts
+\code{keep_groups}, \code{mode}, \code{scale}, \code{max_iter}, and \code{tol}.
+Continuum regression requires an explicit \code{alpha}.}
 }
 \description{
 Exposes MethodResult regressors with affine held-out prediction. Most use
@@ -33,6 +34,5 @@ MethodResult coefficients are wrapped as N4MM affine predictor bytes when
 serialized. These bytes preserve prediction, not the original fitting method.
 DI-PLS is local to this R API because its target-domain matrix is supplied as
 model data, not encoded in the portable recipe vocabulary.
-Group-sparse PLS applies native post-SIMPLS shrinkage of predictive
-coefficients; it is not the latent-direction estimator in \code{sgPLS::gPLS}.
+Group-sparse PLS uses the Methods group-PLS fit.
 }

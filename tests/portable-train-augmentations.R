@@ -149,7 +149,7 @@ branch_pipeline <- nirs4all_pipeline(list(nirs4all_concat(list(
   nirs4all_pls(2L), augmentations = augmentations)
 stopifnot(inherits(try(nirs4all_export_pipeline(branch_pipeline),
                        silent = TRUE), "try-error"))
-selector <- nirs4all_n4m_selector("wvc_threshold_select", 4L, list())
+selector <- nirs4all_n4m_selector("selection.wvc_threshold", 4L, list())
 selector_pipeline <- nirs4all_pipeline(list(selector), nirs4all_pls(2L),
                                       augmentations = augmentations)
 stopifnot(inherits(try(nirs4all_export_pipeline(selector_pipeline),

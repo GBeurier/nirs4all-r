@@ -17,12 +17,14 @@ X <- outer(seq_len(37L), seq_len(12L), function(i, j)
 y <- 0.9 + 0.6 * X[, 3L] - 0.4 * X[, 9L]
 train <- seq_len(28L)
 validation <- 29:37
-step <- nirs4all_spa(top_k = 5L, n_components = 2L)
+step <- nirs4all_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L)
 pipeline <- nirs4all_pipeline(list(step), nirs4all_pls(2L))
 fitted <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
 selected <- fitted$step_states[[1L]]
-native <- n4m::spa_select(X[train, , drop = FALSE], y[train], 2L, 5L)
-stopifnot(identical(selected, native$selected_indices),
+native <- n4m::n4m_estimator_fit(
+  n4m::n4m_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L),
+  X = X[train, , drop = FALSE], y = y[train])
+stopifnot(identical(selected, as.integer(n4m::n4m_selected_indices(native))),
           length(selected) == 5L, !anyDuplicated(selected),
           identical(dim(nirs4all:::nirs4all_transform(
             X[validation, , drop = FALSE], fitted$steps,
@@ -31,6 +33,19 @@ stopifnot(identical(selected, native$selected_indices),
             X[validation, , drop = FALSE], fitted$steps,
             fitted$step_states)),
             unname(X[validation, sort(selected), drop = FALSE])))
+
+# Authors' selection follows the native variable-width result.
+authors <- nirs4all_spa(profile = "authors", m_min = 1L, m_max = 7L)
+authors_fit <- nirs4all_fit(nirs4all_pipeline(list(authors), nirs4all_pls(1L)),
+  X[train, , drop = FALSE], y[train])
+authors_native <- n4m::spa_select(X = X[train, , drop = FALSE], Y = y[train],
+  m_min = 1L, m_max = 7L)
+stopifnot(identical(authors_fit$step_states[[1L]], authors_native$selected_indices),
+  length(authors_fit$step_states[[1L]]) != 7L)
+for (old in list(list(5L, 2L), list(top_k = 5L, n_components = 2L))) {
+  refusal <- tryCatch(do.call(nirs4all_spa, old), error = conditionMessage)
+  stopifnot(is.character(refusal), grepl("SPA changed in Methods 1.7", refusal, fixed = TRUE))
+}
 
 # Refitting on training data must not use validation targets or feature rows.
 with_other_validation <- X
@@ -70,7 +85,7 @@ for (format in c("json", "yaml")) {
 
 recipe <- list(pipeline = list(
   list(class = "n4m.KennardStone", params = list(test_size = 0.25)),
-  list(class = "n4m.SPA", params = list(top_k = 5L, n_components = 2L)),
+  list(class = "n4m.SPA", params = list(profile = "auswahl_0_9", top_k = 5L, n_components = 2L)),
   list(model = list(class = "n4m.PLS", params = list(n_components = 2L)))))
 if (core_available) evaluated <- nirs4all_run_portable_pipeline(recipe, list(X = X, y = y))
 split <- n4m::kennard_stone_split(X, test_size = 0.25, zero_based = TRUE)
@@ -92,7 +107,7 @@ for (bad in list(list(), list(top_k = 0L), list(top_k = 1.5),
 
 stopifnot(inherits(try(nirs4all_spa(0L), silent = TRUE), "try-error"),
           inherits(try(nirs4all_fit(nirs4all_pipeline(list(
-            nirs4all_spa(13L))), X[train, , drop = FALSE], y[train]),
+            nirs4all_spa(profile = "auswahl_0_9", top_k = 13L))), X[train, , drop = FALSE], y[train]),
             silent = TRUE), "try-error"),
           inherits(try(nirs4all:::nirs4all_transform(
             X[validation, , drop = FALSE], list(step)),
@@ -145,10 +160,11 @@ if (nzchar(cli) && file.exists(cli) &&
       held <- seq_len(nrow(X))[(seq_len(nrow(X)) - 1L) %% 3L == fold]
       training <- setdiff(seq_len(nrow(X)), held)
       fold_fit <- nirs4all_fit(pipeline, X[training, , drop = FALSE], y[training])
-      fold_native <- n4m::spa_select(X[training, , drop = FALSE],
-                                    y[training], 2L, 5L)
+      fold_native <- n4m::n4m_estimator_fit(
+        n4m::n4m_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L),
+        X = X[training, , drop = FALSE], y = y[training])
       stopifnot(identical(fold_fit$step_states[[1L]],
-                          fold_native$selected_indices))
+        as.integer(n4m::n4m_selected_indices(fold_native))))
       expected_oof[held] <- predict(fold_fit, X[held, , drop = FALSE])
     }
     ids <- sprintf("sample:%08d", seq_len(nrow(X)))

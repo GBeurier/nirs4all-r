@@ -18,8 +18,9 @@ nirs4all_role_steps <- function(pipeline) {
     if (!is.character(token) || length(token) != 1L ||
         !startsWith(token, .nirs4all_role_prefix))
       stop("portable n4m role recipes contain n4m:<method id> steps only", call. = FALSE)
-    list(method_id = substring(token, nchar(.nirs4all_role_prefix) + 1L),
-         params = if (is.list(step) && !is.null(step$params)) step$params else list())
+    params <- if (is.list(step) && !is.null(step$params)) step$params else list()
+    method_id <- .nirs4all_migrate_method_id(substring(token, nchar(.nirs4all_role_prefix) + 1L), params)
+    list(method_id = method_id, params = params)
   })
 }
 
@@ -197,7 +198,13 @@ nirs4all_import_trained_roles <- function(document, exact) {
   steps <- n4m::n4m_role_pipeline_steps(pipeline)
   stateful <- steps[steps$state_index >= 0L, , drop = FALSE]
   for (k in seq_along(states)) {
-    if (!identical(states[[k]]$method_id, stateful$method_id[k]))
+    stored_id <- states[[k]]$method_id
+    if (identical(stored_id, "preprocessing.scatter.vsn")) {
+      source_step <- definition$pipeline[[which(steps$state_index == k - 1L)]]
+      if (is.list(source_step) && identical(source_step$class, "n4m:preprocessing.scatter.vsn"))
+        stored_id <- .nirs4all_migrate_method_id(stored_id, source_step$params)
+    }
+    if (!identical(stored_id, stateful$method_id[k]))
       stop(sprintf("envelope state %d is labelled %s but holds %s", k,
                    states[[k]]$method_id, stateful$method_id[k]), call. = FALSE)
     flag <- states[[k]]$contains_training_rows

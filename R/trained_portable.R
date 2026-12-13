@@ -398,9 +398,9 @@ nirs4all_portable_states <- function(steps, states, width, decode = FALSE,
     } else if (identical(step$kind, "spa")) {
       if (!allow_selector)
         stop("trained SPA requires selector schema v3", call. = FALSE)
-      output[[index]] <- nirs4all_portable_selector_state(state, width,
-        step$top_k, decode)
-      width <- step$top_k
+      selected <- nirs4all_portable_selector_state(state, width, NULL, decode)
+      output[[index]] <- selected
+      width <- if (decode) length(selected) else length(state)
     } else if (identical(step$kind, "n4m_selector")) {
       if (!allow_generic)
         stop("trained n4m.Selector requires selector schema v4", call. = FALSE)

@@ -18,24 +18,24 @@
 #'   feature space received by the learner. Target spectra are used in fitting;
 #'   avoid including evaluation samples unless transductive fitting is intended.
 #'   Group-sparse PLS requires non-negative integer `group_assignment` IDs,
-#'   one per transformed feature, and accepts a non-negative `group_lambda`.
-#'   If the IDs are named, those names must match the transformed feature
-#'   names in order. Its native penalty shrinks predictive coefficients after
-#'   SIMPLS; it is not the latent-direction estimator in `sgPLS::gPLS`.
+#'   one per transformed feature, and supports the Methods 1.7 `keep_groups`,
+#'   `mode`, `scale`, `max_iter` and `tol` parameters.
+#'   Named group assignments must match the transformed feature names in order.
+#'   Continuum regression requires an explicit `alpha`.
 #' @export
 nirs4all_n4m_method <- function(method, n_components = 2L, params = list()) {
   allowed <- list(
     ridge = "ridge_lambda", ridge_pls = "ridge_lambda",
     robust_pls = c("huber_k", "max_irls_iter"), cppls = "gamma",
     sparse_simpls = "sparsity_lambda", ecr = "alpha",
-    continuum_regression = "tau", mir_pls = character(),
+    continuum_regression = "alpha", mir_pls = character(),
     fused_sparse_pls = c("l1_lambda", "fusion_lambda"),
     bagging_pls = c("n_estimators", "seed"),
     boosting_pls = c("n_estimators", "learning_rate"),
     random_subspace_pls = c("n_estimators", "features_per_subspace", "seed"),
     n_pls = c("mode_j", "mode_k"), mb_pls = "block_sizes",
     di_pls = c("X_target", "di_lambda"),
-    group_sparse_pls = c("group_assignment", "group_lambda"))
+    group_sparse_pls = c("group_assignment", "keep_groups", "mode", "scale", "max_iter", "tol"))
   if (!is.character(method) || length(method) != 1L || is.na(method) ||
       !(method %in% names(allowed)))
     stop("unsupported n4m linear method", call. = FALSE)
@@ -43,6 +43,7 @@ nirs4all_n4m_method <- function(method, n_components = 2L, params = list()) {
       !is.finite(n_components) || n_components < 1L ||
       n_components > .Machine$integer.max || n_components != floor(n_components))
     stop("n_components must be a positive integer", call. = FALSE)
+  .nirs4all_refuse_obsolete_model_params(method, params)
   if (!is.list(params) || (length(params) &&
       (is.null(names(params)) || anyNA(names(params)) ||
        any(!nzchar(names(params))) || anyDuplicated(names(params)) ||
@@ -100,14 +101,18 @@ nirs4all_n4m_method <- function(method, n_components = 2L, params = list()) {
     groups <- as.integer(groups)
     if (!is.null(group_names)) names(groups) <- group_names
     params$group_assignment <- groups
-    if (is.null(params$group_lambda)) params$group_lambda <- 0.05
-    if (!is.numeric(params$group_lambda) ||
-        length(params$group_lambda) != 1L ||
-        !is.finite(params$group_lambda) || params$group_lambda < 0)
-      stop("group_lambda must be finite and non-negative", call. = FALSE)
+    native <- .nirs4all_method_manifest("models.sparse.group_sparse_pls")
+    params <- c(list(group_assignment = groups),
+      .nirs4all_method_params(native, params[setdiff(names(params), "group_assignment")]))
   }
-  scalar_params <- params[setdiff(names(params),
-    c("block_sizes", "X_target", "group_assignment"))]
+  if (identical(method, "continuum_regression")) {
+    if (!"alpha" %in% names(params))
+      stop("Continuum regression requires an explicit alpha", call. = FALSE)
+    params <- .nirs4all_method_params(
+      .nirs4all_method_manifest("models.regularized.continuum_regression"), params)
+  }
+  scalar_params <- if (identical(method, "group_sparse_pls")) list() else
+    params[setdiff(names(params), c("block_sizes", "X_target"))]
   if (length(scalar_params) && !all(vapply(scalar_params, function(value)
       (is.numeric(value) || is.logical(value)) && length(value) == 1L &&
       !is.na(value) && is.finite(value), logical(1))))
@@ -172,8 +177,6 @@ nirs4all_n4m_method <- function(method, n_components = 2L, params = list()) {
           !identical(names(params$group_assignment), colnames(X)))
         stop("group_assignment feature names or order differ from transformed X",
              call. = FALSE)
-      if (identical(method, "group_sparse_pls"))
-        nirs4all_group_sparse_verify_kernel()
       affine_api <- c("n4m_affine_supported_methods", "n4m_affine_fit")
       use_affine_api <- all(affine_api %in% getNamespaceExports("n4m")) &&
         method %in% getExportedValue("n4m",
@@ -221,61 +224,36 @@ nirs4all_n4m_method <- function(method, n_components = 2L, params = list()) {
   controller
 }
 
-# The public n4m development version initially contained a kernel that
-# thresholded discarded loadings but left predictive coefficients unchanged.
-# Its ABI/version did not change, so a package-version constraint cannot
-# distinguish the corrected native library. Fail closed on first fit.
-nirs4all_group_sparse_verify_kernel <- local({
-  verified <- FALSE
-  function() {
-    if (verified) return(invisible(TRUE))
-    X <- matrix(c(1, 0, 2, 3, 2, 1, 0, 2, 3, 2, 1, 0,
-                  4, 1, 3, 1, 5, 3, 2, 4, 6, 2, 4, 2,
-                  7, 4, 1, 5, 8, 3, 5, 3), ncol = 4L, byrow = TRUE)
-    y <- 2 * X[, 1L] + 0.3 * X[, 2L] - X[, 3L] + 1
-    groups <- c(2L, 2L, 9L, 9L)
-    run <- function(lambda) n4m::n4m_method("group_sparse_pls", X, y, 2L,
-      params = list(group_assignment = groups, group_lambda = lambda))
-    zero <- tryCatch(run(0), error = function(error) NULL)
-    penalty <- tryCatch(run(0.2), error = function(error) NULL)
-    if (is.null(zero) || is.null(penalty) ||
-        !identical(dim(zero$coefficients), c(4L, 1L)) ||
-        !identical(dim(penalty$coefficients), c(4L, 1L)) ||
-        any(!is.finite(zero$coefficients)) ||
-        any(!is.finite(penalty$coefficients)) ||
-        max(abs(zero$coefficients - penalty$coefficients)) <= 1e-6 ||
-        max(abs(zero$predictions - penalty$predictions)) <= 1e-6)
-      stop("installed n4m GroupSparsePLS kernel is unavailable or ignores group_lambda; install a corrected n4m build",
-           call. = FALSE)
-    for (columns in list(1:2, 3:4)) {
-      norm <- sqrt(sum(zero$coefficients[columns, , drop = FALSE]^2))
-      shrink <- if (norm > 0.2) 1 - 0.2 / norm else 0
-      if (max(abs(penalty$coefficients[columns, , drop = FALSE] -
-                  zero$coefficients[columns, , drop = FALSE] * shrink)) > 1e-10)
-        stop("installed n4m GroupSparsePLS coefficient penalty is incompatible with this controller",
-             call. = FALSE)
-    }
-    verified <<- TRUE
-    invisible(TRUE)
-  }
-})
+.nirs4all_refuse_obsolete_model_params <- function(method, params) {
+  if (identical(method, "continuum_regression") && "tau" %in% names(params))
+    stop("Historical continuum tau is incompatible with Methods 1.7. Refit with an explicitly chosen alpha",
+         call. = FALSE)
+  if (identical(method, "group_sparse_pls") && "group_lambda" %in% names(params))
+    stop("Historical group_lambda is incompatible with Methods 1.7. Refit with keep_groups and mode",
+         call. = FALSE)
+}
 
 #' Native group-sparse PLS regression controller
 #'
-#' Fits the n4m post-SIMPLS group-penalized coefficient model. This is a
-#' predictive-coefficient approximation, not `sgPLS::gPLS`. Group IDs must
-#' describe the columns *after* any preceding pipeline transformations.
-#' @param n_components Positive number of SIMPLS components.
-#' @param group_assignment Non-negative integer group ID for each transformed
-#'   feature; optional names must match transformed feature names in order.
-#' @param group_lambda Finite non-negative coefficient group penalty.
+#' Group IDs describe the columns after any preceding pipeline transformations.
+#' @param n_components Positive number of latent components.
+#' @param group_assignment Non-negative integer group ID per transformed feature.
+#' @param ... Unused. Historical positional penalty arguments are refused.
+#' @param keep_groups Groups retained per component. Zero retains all groups.
+#' @param mode Either "regression" or "canonical".
+#' @param scale Whether to standardize predictors and responses.
+#' @param max_iter Maximum weight iterations per component.
+#' @param tol Weight convergence tolerance.
 #' @export
-nirs4all_group_sparse_pls <- function(n_components = 2L,
-                                      group_assignment,
-                                      group_lambda = 0.05) {
+nirs4all_group_sparse_pls <- function(n_components = 2L, group_assignment, ...,
+    keep_groups = 0L, mode = "regression", scale = TRUE, max_iter = 500L,
+    tol = 1e-6) {
+  if (...length())
+    stop("Historical group_lambda is incompatible with Methods 1.7. Specify named keep_groups and mode",
+         call. = FALSE)
   nirs4all_n4m_method("group_sparse_pls", n_components,
-    params = list(group_assignment = group_assignment,
-                  group_lambda = group_lambda))
+    params = list(group_assignment = group_assignment, keep_groups = keep_groups,
+                  mode = mode, scale = scale, max_iter = max_iter, tol = tol))
 }
 
 #' Native n4m sparse PLS-DA classification controller

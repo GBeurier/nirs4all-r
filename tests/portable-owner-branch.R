@@ -112,12 +112,12 @@ stopifnot(identical(leak$split$trainIndices, selection$split$trainIndices),
 spa_recipe <- list(pipeline = c(list(list(class = "n4m.KennardStone",
     params = list(test_size = 0.25))),
   list(list(branch = list(
-    selected = list(list(class = "n4m.SPA", params = list(top_k = 4L, n_components = 2L))),
+    selected = list(list(class = "n4m.SPA", params = list(profile = "auswahl_0_9", top_k = 4L, n_components = 2L))),
     original = list(list(class = "n4m.SNV")))),
   list(merge = "features"),
   list(model = list(class = "n4m.PLS", params = list(n_components = 2L))))))
 spa_manual <- nirs4all_pipeline(list(nirs4all_concat(list(
-  selected = list(nirs4all_spa(top_k = 4L, n_components = 2L)),
+  selected = list(nirs4all_spa(profile = "auswahl_0_9", top_k = 4L, n_components = 2L)),
   original = list(nirs4all_snv())))), nirs4all_pls(2L))
 spa_result <- run(spa_recipe, list(X = X, y = y))
 stopifnot(identical(spa_result$split$trainIndices, as.integer(split$train)),

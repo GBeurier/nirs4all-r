@@ -126,7 +126,8 @@ stopifnot(max(abs(nirs4all_predict(lm_fit, X[, c(2L, 7L), drop = FALSE]) - y)) <
 
 for (method in c("ridge", "ridge_pls", "robust_pls", "cppls",
                  "sparse_simpls", "ecr", "continuum_regression", "mir_pls")) {
-  params <- if (identical(method, "ridge")) list(ridge_lambda = 0.5) else list()
+  params <- switch(method, ridge = list(ridge_lambda = 0.5),
+    continuum_regression = list(alpha = 0.5), list())
   learner <- nirs4all_n4m_method(method, n_components = 2L, params = params)
   method_fit <- nirs4all_fit(nirs4all_pipeline(learner = learner), X, y)
   reference <- n4m::n4m_method(method, X, y, 2L, params = params)

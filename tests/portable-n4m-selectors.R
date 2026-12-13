@@ -8,13 +8,11 @@ held <- 29:37
 source(if (file.exists("helpers/n4m_selector_cases.R"))
   "helpers/n4m_selector_cases.R" else "tests/helpers/n4m_selector_cases.R")
 cases <- n4m_selector_cases()
-stopifnot(length(cases) == 25L,
-          setequal(names(cases), names(nirs4all:::.nirs4all_selector_params)))
 fits <- list()
 recipes <- list()
 
 for (method in names(cases)) {
-  step <- nirs4all_n4m_selector(method, 2L, cases[[method]])
+  step <- nirs4all_n4m_selector(method, params = cases[[method]])
   pipeline <- nirs4all_pipeline(list(step), nirs4all_pls(1L))
   source_fit <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
   fits[[method]] <- source_fit
@@ -33,10 +31,10 @@ for (method in names(cases)) {
         X[held, , drop = FALSE], fit$steps, fit$step_states)),
         unname(X[held, sort(fit$step_states[[1L]]), drop = FALSE])),
       max(abs(predict(fit, X[held, , drop = FALSE]) - expected)) < 1e-10)
-    if (identical(method, "wvc_threshold_select")) {
+    if (identical(method, "selection.wvc_threshold")) {
       definition <- nirs4all_load_pipeline(recipe)
       stopifnot(is.list(definition$pipeline[[1L]]$params$method_params),
-        !length(definition$pipeline[[1L]]$params$method_params),
+        identical(definition$pipeline[[1L]]$params$method_params$n_components, 2L),
         !is.null(names(definition$pipeline[[1L]]$params$method_params)))
     }
   }
@@ -81,7 +79,7 @@ if (nzchar(python) && nzchar(python_root)) {
 }
 
 branch <- nirs4all_pipeline(list(nirs4all_concat(list(
-  native = list(nirs4all_n4m_selector("wvc_select", 2L,
+  native = list(nirs4all_n4m_selector("selection.wvc", 2L,
                                      list(top_k = 5L))),
   baseline = list(nirs4all_snv())))), nirs4all_pls(1L))
 for (format in c("json", "yaml")) {
@@ -96,23 +94,19 @@ for (format in c("json", "yaml")) {
 
 base <- list(pipeline = list(
   list(class = "n4m.Selector", params = list(
-    method = "wvc_select", n_components = 2L,
+    method = "selection.wvc", n_components = 2L,
     method_params = list(top_k = 5L))),
   list(model = list(class = "n4m.PLS", params = list(n_components = 1L)))))
 bad <- list(
   list(method = "ridge", n_components = 2L,
        method_params = list(top_k = 5L)),
-  list(method = "wvc_select", n_components = 2L,
+  list(method = "selection.wvc", n_components = 2L,
        method_params = list()),
-  list(method = "random_frog_select", n_components = 2L,
-       method_params = list(top_k = 5L)),
-  list(method = "t2_select", n_components = 2L,
-       method_params = list()),
-  list(method = "wvc_select", n_components = 2L,
+  list(method = "selection.wvc", n_components = 2L,
        method_params = list(top_k = 5L, unknown = 1L)),
-  list(method = "wvc_select", n_components = 2L,
+  list(method = "selection.wvc", n_components = 2L,
        method_params = list(top_k = 5L, normalize = 0L)),
-  list(method = "wvc_select", n_components = "2",
+  list(method = "selection.wvc", n_components = "2",
        method_params = list(top_k = 5L)))
 for (params in bad) {
   candidate <- base

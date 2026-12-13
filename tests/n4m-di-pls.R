@@ -89,7 +89,7 @@ reordered_target <- target_wide[, rev(seq_len(ncol(target_wide))), drop = FALSE]
 stopifnot(inherits(try(nirs4all_fit(nirs4all_pipeline(steps,
   nirs4all_n4m_method("di_pls", 2L, list(X_target = reordered_target))),
   source_wide, y_wide), silent = TRUE), "try-error"))
-for (unsupported in list(nirs4all_spa(5L, 2L),
+for (unsupported in list(nirs4all_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L),
                          nirs4all_concat(list(a = list(nirs4all_snv()),
                                                b = list(nirs4all_msc())))))
   stopifnot(inherits(try(nirs4all_fit(nirs4all_pipeline(list(unsupported),
