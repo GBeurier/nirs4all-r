@@ -4,13 +4,16 @@
 \usage{
 nirs4all_dag_role_adapter(sources, operators, controller_manifest,
   trusted_manifest, targets = NULL, target_names = "y", allow_fit = FALSE,
-  workdir = tempfile("nirs4all-role-adapter-"), classification = NULL)
+  workdir = tempfile("nirs4all-role-adapter-"), classification = NULL,
+  fit_inputs = list())
 }
 \arguments{
 \item{sources}{Named list of numeric source tables, each with a finite matrix
 \code{X}, explicit unique \code{sample_ids}, and optional ordered
 \code{feature_names}. Column names are used when present; otherwise names are
-zero-based positional strings. Each source may have an independent row order.}
+zero-based positional strings. Each source may have an independent row order.
+Optional \code{wavelengths} and \code{feature_groups} follow column order.
+Explicit numeric feature headers can supply wavelengths.}
 \item{operators}{Named map of model node IDs to their current compiled native
 operators: \code{n4m:<method-id>} or \code{N4mRolePipeline} recipes.}
 \item{controller_manifest}{Native DAG-ML model manifest for
@@ -30,6 +33,11 @@ prediction ports of the DSL model step (\code{"probabilities"},
 \code{"decision_scores"}). The terminal Methods step must then be a
 classifier and targets one column of those integral class ids. Without it the
 controller accepts regressors only.}
+\item{fit_inputs}{Optional named fit operands. \code{groups}, \code{fold_ids},
+\code{sample_weight} and \code{external_parameter} each take a list with
+\code{sample_ids} and \code{values}. \code{X_target} takes a list with
+\code{source} naming a paired numeric source, with an optional vector of
+\code{sample_ids} selecting an independent reference partition.}
 }
 \value{List with executable \code{adapter}, \code{manifest}, \code{workdir}
 and \code{audit_path} containing lifecycle metadata.}
@@ -62,7 +70,16 @@ fields plus the ordered \code{class_labels}, which hydration requires to
 equal the declared vocabulary. A PREDICT view that lists no rows selects every
 row of its named source, in source order.
 
-The numeric profile excludes raw N-D encoders,
+During FIT_CV and REFIT, the Methods manifest determines which operands
+reach each fit. Row tables and paired references are projected in fit sample
+order. Independent references must be disjoint from fit and evaluation rows
+and align with the fitted feature columns. Block sizes come from the joined
+feature widths when multiple blocks are present. The DAG node's
+\code{fit_inputs_v1} parameter can explicitly set block sizes or feature
+groups. DAG sample-weight influence requires a Methods step declaring
+\code{sample_weight} and weights keyed to the exact fit sample IDs.
+
+The numeric profile requires a POSIX shell. It excludes raw N-D encoders,
 generated-view consumption attestations, custom losses, residual targets,
-additional FIT_CV test streams and nonuniform fit influence. It currently
-requires a POSIX shell. Existing matrix/N4MM APIs are separate and unchanged.}
+additional FIT_CV test streams and fit influence other than uniform rows or
+per-sample weights.}

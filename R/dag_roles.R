@@ -74,9 +74,112 @@
   for (key in names(params)) steps[[last]]$params[key] <- params[key]
   steps
 }
-.nirs4all_role_native_steps <- function(steps) lapply(steps, function(step)
+.nirs4all_role_native_steps <- function(steps) lapply(steps, function(step) {
+  params <- step$params
+  params[["fit_inputs_v1"]] <- NULL
   list(method_id = if (is.null(step$class)) step$methodId else
-    substring(step$class, 5L), params = step$params))
+    substring(step$class, 5L), params = params)
+})
+
+.nirs4all_role_fit_inputs <- function(steps, train, valid_ids, config, influence) {
+  input_names <- c("axis", "blocks", "groups", "fold_ids", "sample_weight",
+    "target_domain", "external_parameter", "feature_groups")
+  declarations <- stats::setNames(vector("list", length(input_names)), input_names)
+  required <- list()
+  static <- list()
+  native_steps <- .nirs4all_role_native_steps(steps)
+  for (i in seq_along(native_steps)) {
+    step <- native_steps[[i]]
+    manifest <- .nirs4all_method_manifest(step$method_id)
+    declared <- intersect(input_names, names(Filter(function(use) use != "none", manifest$inputs)))
+    for (name in declared) declarations[[name]] <- TRUE
+    for (name in declared[unlist(manifest$inputs[declared], use.names = FALSE) == "required"])
+      required[[name]] <- step$method_id
+    for (condition in manifest$required_when) {
+      if (!condition$input %in% declared) next
+      value <- step$params[[condition$parameter]]
+      if (is.null(value)) {
+        param <- Filter(function(spec) identical(spec$name, condition$parameter), manifest$params)
+        value <- param[[1L]]$default
+      }
+      if (value %in% unlist(condition$values, use.names = FALSE))
+        required[[condition$input]] <- step$method_id
+    }
+    carrier <- steps[[i]]$params[["fit_inputs_v1"]]
+    if (is.null(carrier)) next
+    carrier <- .nirs4all_role_map(carrier, "Methods fit_inputs_v1")
+    for (name in names(carrier)) {
+      .nirs4all_role_require(name %in% intersect(declared, c("blocks", "feature_groups")) &&
+        is.null(static[[name]]) && length(carrier[[name]]) > 0L,
+        paste("Invalid or repeated Methods fit_inputs_v1 input", name, "for", step$method_id))
+      static[[name]] <- unlist(carrier[[name]], use.names = FALSE)
+    }
+  }
+
+  project <- function(input, name, exact = FALSE) {
+    if (is.null(input)) return(NULL)
+    input <- .nirs4all_role_map(input, paste("Methods fit input", name), TRUE)
+    ids <- .nirs4all_role_ids(input[["sample_ids"]], paste(name, "sample IDs"))
+    values <- input[["values"]]
+    if (is.list(values) && all(lengths(values) == 1L))
+      values <- unlist(values, use.names = FALSE)
+    rows <- match(train$sample_ids, ids)
+    .nirs4all_role_require(is.null(dim(values)) && length(values) == length(ids) &&
+      !anyNA(rows) && (!exact || length(ids) == length(rows)),
+      paste("Methods fit input", name, "must have one value per ID and cover the fit rows"))
+    unname(values[rows])
+  }
+  weights <- config$fit_inputs[["sample_weight"]]
+  if (identical(influence$mechanism, "sample_weights")) {
+    .nirs4all_role_require(isTRUE(declarations$sample_weight) && is.null(weights),
+      "Scheduled sample weights require a declaring Methods step and a single weight source")
+    weights <- list(sample_ids = influence$fit_sample_ids, values = influence$row_weights)
+  }
+  target_domain <- function(reference) {
+    if (is.null(reference)) return(NULL)
+    name <- reference[["source"]]
+    .nirs4all_role_require(name %in% names(config$sources), "Unknown Methods X_target source")
+    source <- config$sources[[name]]
+    ids <- reference[["sample_ids"]]
+    if (is.null(ids)) {
+      ids <- train$sample_ids
+    } else {
+      ids <- .nirs4all_role_ids(ids, "Methods X_target reference sample IDs")
+      .nirs4all_role_require(!any(ids %in% c(train$sample_ids, valid_ids)),
+        "Methods X_target reference partition overlaps the fit or evaluation rows")
+    }
+    rows <- match(ids, source$sample_ids)
+    column_names <- unlist(lapply(train$blocks, `[[`, "source_feature_names"), use.names = FALSE)
+    columns <- match(column_names, source$feature_names)
+    .nirs4all_role_require(!anyNA(rows) && length(columns) == ncol(train$X) &&
+      !anyNA(columns) && !anyDuplicated(columns),
+      "Methods X_target must cover the declared sample IDs and align with the fit columns")
+    source$X[rows, columns, drop = FALSE]
+  }
+  feature_input <- function(name) {
+    values <- lapply(train$blocks, `[[`, name)
+    if (length(values) && all(lengths(values) > 0L)) unlist(values, use.names = FALSE)
+  }
+  supplied <- list()
+  for (name in names(Filter(isTRUE, declarations))) {
+    value <- switch(name,
+      axis = feature_input("wavelengths"),
+      blocks = if (length(train$blocks) > 1L) vapply(train$blocks,
+        function(block) ncol(block$X), integer(1)),
+      feature_groups = feature_input("feature_groups"),
+      sample_weight = project(weights, name, identical(influence$mechanism, "sample_weights")),
+      target_domain = target_domain(config$fit_inputs[["X_target"]]),
+      project(config$fit_inputs[[name]], name))
+    if (!is.null(static[[name]])) value <- static[[name]]
+    argument <- if (identical(name, "target_domain")) "X_target" else name
+    if (is.null(value) && !is.null(required[[name]]))
+      stop("Missing required Methods fit input ", argument, " for ", required[[name]],
+        call. = FALSE)
+    supplied[[argument]] <- value
+  }
+  supplied
+}
+
 .nirs4all_role_dispose <- function(model) {
   # n4m's public R role API uses native external-pointer finalizers, rather
   # than a dispose method. Drop the pointer and checkpoint references before
@@ -97,7 +200,9 @@
 #' This function does not build folds, search spaces, plans or prediction caches.
 #' @param sources Named list of lists with finite numeric `X`, explicit unique
 #'   `sample_ids`, and optional ordered `feature_names` (otherwise column names
-#'   or zero-based positional names). Each source may have its own row order.
+#'   or zero-based positional names). Optional `wavelengths` and
+#'   `feature_groups` are ordered by column. Numeric feature headers can
+#'   supply wavelengths when the source has no separate wavelength vector.
 #' @param operators Named map of node IDs to their current compiled native
 #'   operators, using `n4m:<method-id>` or `N4mRolePipeline` recipes.
 #' @param controller_manifest Native DAG-ML model controller manifest.
@@ -117,12 +222,18 @@
 #'   ids and each auxiliary port one Methods column per class id. Class ids are
 #'   never re-encoded. Without it the controller accepts regressors only.
 #' @param workdir New or empty local directory for config and launcher.
+#' @param fit_inputs Optional named fit operands. `groups`, `fold_ids`,
+#'   `sample_weight` and `external_parameter` each take a table with
+#'   `sample_ids` and `values`. `X_target` takes a list with `source`
+#'   naming a paired reference source, or explicit `sample_ids` identifying
+#'   an independent reference partition from that source.
 #' @return List with `adapter` executable path, `manifest`, `workdir`, and
 #'   `audit_path` for lifecycle metadata. Run via native DAG-ML process wrappers.
 #' @export
 nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     trusted_manifest, targets = NULL, target_names = "y", allow_fit = FALSE,
-    workdir = tempfile("nirs4all-role-adapter-"), classification = NULL) {
+    workdir = tempfile("nirs4all-role-adapter-"), classification = NULL,
+    fit_inputs = list()) {
   .nirs4all_role_require(.Platform$OS.type != "windows",
     "The native Methods DAG process adapter currently requires a POSIX shell")
   .nirs4all_role_require(is.logical(allow_fit) && length(allow_fit) == 1L && !is.na(allow_fit),
@@ -132,20 +243,41 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
   sources <- lapply(sources, function(source) {
     source <- .nirs4all_role_map(source, "Numeric source", TRUE)
     .nirs4all_role_require(
-      all(names(source) %in% c("X", "sample_ids", "feature_names")), "Invalid named numeric source")
+      all(names(source) %in% c("X", "sample_ids", "feature_names", "wavelengths",
+        "feature_groups")), "Invalid named numeric source")
     ids <- .nirs4all_role_ids(source$sample_ids, "Source sample IDs")
     X <- .nirs4all_role_matrix(source$X, ids, "Source X")
     if (!is.null(rownames(X))) .nirs4all_role_require(identical(rownames(X), ids),
       "Source row names disagree with sample IDs")
-    features <- source$feature_names
+    features <- source[["feature_names"]]
     if (is.null(features)) features <- colnames(X)
+    wavelengths <- source[["wavelengths"]]
+    if (is.null(wavelengths) && !is.null(features)) {
+      numeric_headers <- suppressWarnings(as.double(unlist(features, use.names = FALSE)))
+      if (all(is.finite(numeric_headers))) wavelengths <- numeric_headers
+    }
     if (is.null(features)) features <- as.character(seq_len(ncol(X)) - 1L)
     features <- .nirs4all_role_ids(features, "Source feature names")
     .nirs4all_role_require(length(features) == ncol(X) &&
       (is.null(colnames(X)) || identical(colnames(X), features)),
       "Source feature names disagree with its ordered columns")
-    list(X = X, sample_ids = ids, feature_names = features)
+    for (value in list(wavelengths, source[["feature_groups"]]))
+      .nirs4all_role_require(is.null(value) ||
+        (is.numeric(value) && is.null(dim(value)) && length(value) == ncol(X)),
+        "Source wavelengths and feature_groups must have one numeric value per column")
+    list(X = X, sample_ids = ids, feature_names = features, wavelengths = wavelengths,
+      feature_groups = source[["feature_groups"]])
   })
+  fit_inputs <- .nirs4all_role_map(fit_inputs, "Methods fit inputs")
+  .nirs4all_role_require(all(names(fit_inputs) %in% c("groups", "fold_ids",
+    "sample_weight", "external_parameter", "X_target")), "Unknown Methods fit input")
+  if (!is.null(fit_inputs[["X_target"]])) {
+    reference <- .nirs4all_role_map(fit_inputs[["X_target"]], "Methods X_target", TRUE)
+    name <- .nirs4all_role_ids(reference[["source"]], "Methods X_target source")
+    .nirs4all_role_require(length(name) == 1L && name %in% names(sources) &&
+      all(names(reference) %in% c("source", "sample_ids")), "Invalid Methods X_target reference")
+    fit_inputs[["X_target"]][["source"]] <- name
+  }
   if (!is.null(targets)) {
     targets <- .nirs4all_role_map(targets, "Target table", TRUE)
     .nirs4all_role_require(
@@ -201,7 +333,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
   config <- list(sources = sources, targets = targets, target_names = target_names,
     operators = operators, manifest = controller_manifest, trusted_manifest = trusted_manifest,
     allow_fit = allow_fit, audit_path = file.path(workdir, "lifecycle.jsonl"),
-    classification = classification)
+    classification = classification, fit_inputs = fit_inputs)
   config_path <- file.path(workdir, "config.rds")
   saveRDS(config, config_path)
   source <- system.file("adapters", "nirs4all_role_adapter.R", package = "nirs4all", mustWork = TRUE)
@@ -255,7 +387,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     features <- .nirs4all_role_ids(unlist(lapply(blocks, `[[`, "feature_names"),
       use.names = FALSE), "Current ordered feature names")
     colnames(X) <- features
-    list(sample_ids = ids, X = X, feature_names = features)
+    list(sample_ids = ids, X = X, feature_names = features, blocks = blocks)
   }
   features <- function(task, partition) {
     views <- .nirs4all_role_map(task$data_views, "Native data views")
@@ -287,6 +419,9 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
         .nirs4all_role_require(!anyNA(columns), "Native view requested unknown source columns")
       }
       list(sample_ids = ids, X = source$X[rows, columns, drop = FALSE],
+        source_feature_names = source$feature_names[columns],
+        wavelengths = source[["wavelengths"]][columns],
+        feature_groups = source[["feature_groups"]][columns],
         feature_names = paste0(.nirs4all_role_namespace(key), "/", source$feature_names[columns]))
     })
     join(Filter(Negate(is.null), blocks))
@@ -507,13 +642,16 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
       identical(node$controller_version, .nirs4all_role_version) &&
       node$node_id %in% names(config$operators), "Methods R current controller or node mismatch")
     .nirs4all_role_require(task$phase %in% c("FIT_CV", "REFIT", "PREDICT"), "Unsupported Methods phase")
+    influence <- task$fit_influence
     .nirs4all_role_require(!length(task$data_view_receipts) && !length(task$required_loss_attestations) &&
-      is.null(task$residual_targets) && (!length(task$fit_influence) ||
-        (identical(task$fit_influence$mechanism, "uniform_rows") && !length(task$fit_influence$row_weights))),
-      "Generated views, custom losses, residuals and nonuniform influence need a specialized controller")
-    .nirs4all_role_require(!(identical(task$phase, "FIT_CV") &&
-      any(endsWith(names(task$prediction_inputs), ":test"))), "Additional CV test streams require a specialized controller")
+      is.null(task$residual_targets) && (!length(influence) ||
+        (!length(influence$target_row_weights) &&
+          ((identical(influence$mechanism, "uniform_rows") && !length(influence$row_weights)) ||
+            (task$phase != "PREDICT" && identical(influence$mechanism, "sample_weights"))))),
+      "Generated views, custom losses, residuals and unsupported fit influence need a specialized controller")
     meta <- length(task$prediction_inputs) > 0L
+    .nirs4all_role_require(!(meta && identical(task$phase, "FIT_CV") &&
+      any(endsWith(names(task$prediction_inputs), ":test"))), "Additional CV test streams require a specialized controller")
     expected_steps <- .nirs4all_role_steps(node, config$operators[[node$node_id]])
     if (identical(task$phase, "PREDICT")) {
       inputs <- .nirs4all_role_map(task$artifact_inputs, "Native artifact inputs", TRUE)
@@ -551,8 +689,10 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     y <- targets(train$sample_ids)
     # A Methods classifier fits on the integral class ids as one numeric vector, which the n4m
     # binding passes unchanged as `labels`; a regressor fits on the target matrix.
-    model <- n4m::n4m_estimator_fit(n4m::n4m_role_pipeline(.nirs4all_role_native_steps(expected_steps)),
-      train$X, if (is.null(classification)) y else y[, 1L])
+    fit_inputs <- .nirs4all_role_fit_inputs(expected_steps, train, valid$sample_ids, config, influence)
+    model <- do.call(n4m::n4m_estimator_fit, c(list(
+      n4m::n4m_role_pipeline(.nirs4all_role_native_steps(expected_steps)),
+      train$X, if (is.null(classification)) y else y[, 1L]), fit_inputs))
     classes <- learner(model)
     audit("fit", node$node_id, train$sample_ids, classes)
     if (identical(task$phase, "FIT_CV")) return(result(task, valid, model))
