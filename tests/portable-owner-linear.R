@@ -24,7 +24,7 @@ X <- outer(seq_len(30L), seq_len(14L), function(i, j)
   sin(i * j / 11) + cos(i / 5 + j / 9) + i * j / 200)
 y <- 1 + 0.7 * X[, 2L] - 0.4 * X[, 9L]
 sg <- list(window_length = 7L, polyorder = 2L, deriv = 1L, mode = "nearest", cval = 0)
-pls_flags <- list(algo = "pls_simpls", center_x = TRUE, scale_x = FALSE,
+pls_flags <- list(center_x = TRUE, scale_x = FALSE,
                   center_y = TRUE, scale_y = TRUE)
 recipe <- function(snv = list(ddof = 1L, with_mean = TRUE, with_std = FALSE),
                    flags = pls_flags, splitter = TRUE) {

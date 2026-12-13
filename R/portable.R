@@ -22,7 +22,8 @@
   selector = "n4m.Selector",
   pls = c("sklearn.cross_decomposition.PLSRegression",
           "sklearn.cross_decomposition._pls.PLSRegression",
-          "n4m.PLS", "n4m.PLSRegression", "models.pls.pls_fit_simple"),
+          "n4m.PLS", "n4m.PLSRegression", "models.pls.pls_regression",
+          "models.pls.pls_fit_simple"),
   sparse_pls_da = c("n4m.SparsePLSDA", "pls4all.sklearn.SparsePLSDAClassifier")
 )
 
@@ -669,6 +670,12 @@ nirs4all_portable_parse_source <- function(source) {
         nirs4all_portable_or(step$model$params, list()),
         c("n_components", "algo", "center_x", "scale_x", "center_y", "scale_y"),
         "PLS")
+      if (step$model$class %in% c("n4m.PLS", "n4m.PLSRegression", "models.pls.pls_fit_simple") &&
+          identical(model$params$algo, "pls_simpls"))
+        stop(paste("Migrate the historical PLS algo='pls_simpls' recipe to",
+          "models.pls.pls_regression with n_components and explicit centering and scaling flags.",
+          "The canonical ID defaults to the SIMPLS solver."),
+          call. = FALSE)
     } else if (is.list(step$model) &&
                is.character(step$model$class) &&
                length(step$model$class) == 1L &&

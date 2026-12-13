@@ -23,11 +23,10 @@ for (pipeline in list(
   stopifnot(identical(profile$name, "portable_linear_regression.v1"))
 }
 
-# Every PLS algorithm, including opls_nipals (generic role models.pls.opls) keeps
-# its declared algo is never renamed to another solver.
+# The remaining legacy PLS algorithms keep their declared solver.
 pls_recipe <- function(algo) list(pipeline = list(list(class = "n4m.SNV"),
   list(model = list(class = "n4m.PLS", params = list(n_components = 2L, algo = algo)))))
-for (algo in c("pls_simpls", "pls_nipals", "pls_kernel_algorithm", "pcr_svd", "opls_nipals")) {
+for (algo in c("pls_nipals", "pls_kernel_algorithm", "pcr_svd", "opls_nipals")) {
   plan <- nirs4all_parse_execution_plan(pls_recipe(algo))
   stopifnot(identical(plan$learner$algo, algo))
 }

@@ -127,9 +127,12 @@ native_alias <- list(pipeline = list(
   list(class = "n4m.SNV", params = list(ddof = 1L)),
   list(model = list(class = "n4m.PLS", params = list(
     n_components = 2L, algo = "pls_simpls")))))
+failure <- tryCatch(nirs4all_parse_execution_plan(native_alias), error = identity)
+stopifnot(inherits(failure, "error"), grepl("Migrate the historical PLS", conditionMessage(failure)))
+native_alias$pipeline[[2L]]$model$params$algo <- NULL
 semantic_alias <- native_alias
 semantic_alias$pipeline[[1L]]$class <- "preprocessing.snv"
-semantic_alias$pipeline[[2L]]$model$class <- "models.pls.pls_fit_simple"
+semantic_alias$pipeline[[2L]]$model$class <- "models.pls.pls_regression"
 for (definition in list(native_alias, semantic_alias)) {
   if (core_available) {
     result <- nirs4all_run_portable_pipeline(definition, dataset)
