@@ -1,4 +1,9 @@
-# nirs4all (development version)
+# nirs4all 0.9.0 (development version)
+
+- With Core 0.8 and DAG-ML 0.10, tuning results expose
+  `native_hpo_resume_state` in place of `methods_hpo_resume_state`.
+  Earlier native HPO archives with retired fields cannot be resumed.
+  Start a new study. R continues to use the Core CLI for native tuning.
 
 - Custom local controllers can opt in to receiving missing feature values with
   `nirs4all_controller(..., allow_missing = TRUE)` in pipelines with no
