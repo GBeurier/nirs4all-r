@@ -24,15 +24,15 @@ if (nzchar(fixture) && nzchar(Sys.getenv("NIRS4ALL_CORE_CLI"))) {
     reopened_seed <- nirs4all_load_tuning(paste0(seed_path, "-export"))
     continued_seed <- nirs4all_resume_tuning(reopened_seed, data, 2L, archive = paste0(seed_path, "-resumed.n4a"))
     stopifnot(identical(as.numeric(reopened_seed$config$seed), seed),
-      identical(seeded$outcome$training_outcome$methods_hpo_resume_state$terminal_trials,
-                continued_seed$outcome$training_outcome$methods_hpo_resume_state$terminal_trials[1]))
+      identical(seeded$outcome$training_outcome$native_hpo_resume_state$terminal_trials,
+                continued_seed$outcome$training_outcome$native_hpo_resume_state$terminal_trials[1]))
   }
   first <- nirs4all_tune(data, trials = 2L, archive = file.path(directory, "first.n4a"),
                          methods_library = Sys.getenv("N4M_LIBRARY_PATH"))
   resumed <- nirs4all_resume_tuning(first, data, 4L, archive = file.path(directory, "resumed.n4a"),
                                    methods_library = Sys.getenv("N4M_LIBRARY_PATH"))
-  old <- first$outcome$training_outcome$methods_hpo_resume_state$terminal_trials
-  new <- resumed$outcome$training_outcome$methods_hpo_resume_state$terminal_trials
+  old <- first$outcome$training_outcome$native_hpo_resume_state$terminal_trials
+  new <- resumed$outcome$training_outcome$native_hpo_resume_state$terminal_trials
   stopifnot(identical(old, new[1:2]), length(new) == 4L)
   nirs4all_tuning_export(resumed, file.path(directory, "export"))
   loaded <- nirs4all_load_tuning(file.path(directory, "export"))
