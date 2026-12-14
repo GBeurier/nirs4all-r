@@ -36,8 +36,10 @@ direct <- n4m::n4m_estimator_fit(
 expected <- n4m::n4m_estimator_transform(direct, unname(Xn),
                                          external_parameter = d_of(idn)$values)
 stopifnot(identical(unname(out), expected), identical(rownames(out), idn))
-# Without the held-out d: EPO's calibration-only transform.
-stopifnot(!identical(unname(nirs4all_preprocess(fitted, Xn)), expected))
+# Current Methods EPO learns a fixed projection. The held-out d has no effect.
+calibration_only <- n4m::n4m_estimator_transform(direct, unname(Xn))
+stopifnot(identical(calibration_only, expected),
+          identical(unname(nirs4all_preprocess(fitted, Xn)), calibration_only))
 
 # Held-out alignment: reversed rows (and their d) give the same values by ID.
 rev_n <- Xn[rev(seq_len(nrow(Xn))), , drop = FALSE]

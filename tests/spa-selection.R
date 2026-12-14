@@ -22,7 +22,7 @@ pipeline <- nirs4all_pipeline(list(step), nirs4all_pls(2L))
 fitted <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
 selected <- fitted$step_states[[1L]]
 native <- n4m::n4m_estimator_fit(
-  n4m::n4m_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L),
+  n4m::n4m_spa(preset = "auswahl_0_9", top_k = 5L, n_components = 2L),
   X = X[train, , drop = FALSE], y = y[train])
 stopifnot(identical(selected, as.integer(n4m::n4m_selected_indices(native))),
           length(selected) == 5L, !anyDuplicated(selected),
@@ -85,7 +85,7 @@ for (format in c("json", "yaml")) {
 
 recipe <- list(pipeline = list(
   list(class = "n4m.KennardStone", params = list(test_size = 0.25)),
-  list(class = "n4m.SPA", params = list(profile = "auswahl_0_9", top_k = 5L, n_components = 2L)),
+  list(class = "n4m.SPA", params = list(preset = "auswahl_0_9", top_k = 5L, n_components = 2L)),
   list(model = list(class = "n4m.PLS", params = list(n_components = 2L)))))
 if (core_available) evaluated <- nirs4all_run_portable_pipeline(recipe, list(X = X, y = y))
 split <- n4m::kennard_stone_split(X, test_size = 0.25, zero_based = TRUE)
@@ -161,7 +161,7 @@ if (nzchar(cli) && file.exists(cli) &&
       training <- setdiff(seq_len(nrow(X)), held)
       fold_fit <- nirs4all_fit(pipeline, X[training, , drop = FALSE], y[training])
       fold_native <- n4m::n4m_estimator_fit(
-        n4m::n4m_spa(profile = "auswahl_0_9", top_k = 5L, n_components = 2L),
+        n4m::n4m_spa(preset = "auswahl_0_9", top_k = 5L, n_components = 2L),
         X = X[training, , drop = FALSE], y = y[training])
       stopifnot(identical(fold_fit$step_states[[1L]],
         as.integer(n4m::n4m_selected_indices(fold_native))))

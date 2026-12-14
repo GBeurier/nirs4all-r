@@ -155,8 +155,15 @@ for (case in rp$cases) {
                           nirs4all_predict(kernel, rp$x_test)))
     },
     fit = {
+      # Keep the ABI 2.14 replay states above. Fresh fits use the converged
+      # multi-response solver from Methods 9db3ee302. This case is copied
+      # from parity/fixtures/role_pipeline_negative.json at da1155320.
+      current <- jsonlite::fromJSON(file.path("fixtures", "n4m_role_multi_target_fit.json"),
+                                    simplifyDataFrame = FALSE)
+      stopifnot(identical(current$steps, case$steps), identical(current$y, case$y),
+                identical(current$name, case$name))
       multi <- nirs4all_fit_role_recipe(list(pipeline = case$steps), rp$x_train, rp[[case$y]])
-      stopifnot(max(abs(nirs4all_predict(multi, rp$x_test) - case$predict)) <= tolerance)
+      stopifnot(max(abs(nirs4all_predict(multi, rp$x_test) - current$predict)) <= tolerance)
     },
     stop(sprintf("unknown fixture stage %s", case$stage)))
   replayed <- c(replayed, label)

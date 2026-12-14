@@ -5,8 +5,10 @@ X <- outer(seq_len(21L), seq_len(12L), function(s, b)
 colnames(X) <- paste0("wl", seq_len(ncol(X)))
 y <- 1.3 + 0.7 * X[, 2L] - 0.4 * X[, 6L]
 held <- X[c(2L, 8L, 17L), , drop = FALSE] + 0.031
-expected <- c(1.242673188360166, 1.939312398512768,
-              0.5941411153991755)
+# Methods 1.7 (9241c5dd0) uses dominant singular vectors for both
+# supervised tensor directions. Checked independently with R LAPACK svd().
+expected <- c(1.2426732097429567, 1.9393123710360909,
+              0.5941411189501000)
 params <- list(mode_j = 3L, mode_k = 4L)
 pipeline <- nirs4all_pipeline(learner = nirs4all_n4m_method("n_pls", 2L,
   params))
@@ -26,9 +28,9 @@ native <- n4m::n4m_method("n_pls", X, cbind(y, y2), 2L, params = params)
 multi <- sweep(held, 2L, as.numeric(native$x_mean), "-") %*%
   native$coefficients
 multi <- sweep(multi, 2L, as.numeric(native$y_mean), "+")
-expected_multi <- matrix(c(1.227494353285351, 0.2894716259832100,
-  2.011143179277550, 0.2706367639092839,
-  0.5127342674702883, 1.178039833756177), ncol = 2L, byrow = TRUE)
+expected_multi <- matrix(c(1.2274943612748357, 0.2894716234235185,
+  2.0111431518638976, 0.2706367628403026,
+  0.5127342705817140, 1.1780398335612299), ncol = 2L, byrow = TRUE)
 stopifnot(identical(dim(native$coefficients), c(12L, 2L)),
   max(abs(multi - expected_multi)) < 1e-10)
 
