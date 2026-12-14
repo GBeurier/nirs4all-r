@@ -12,3 +12,5 @@
 ^[.]codegraph$
 ^codegraph[.]json$
 ^[.]mailmap$
+^AGENT_OPERATIONS[.]md$
+^CONTRIBUTING[.]md$

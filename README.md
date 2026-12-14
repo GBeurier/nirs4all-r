@@ -1,5 +1,7 @@
 # nirs4all for R
 
+[Workflow guide](docs/README.md) · [Contributing](CONTRIBUTING.md) · [Coding agent instructions](AGENT_OPERATIONS.md)
+
 License: `CeCILL-2.1 OR AGPL-3.0-or-later` (your choice; R: `CeCILL-2.1 | AGPL (>= 3)`),
 with an optional commercial license (<nirs4all-admin@cirad.fr>); see `LICENSING.md`
 and `THIRD_PARTY_NOTICES.md`. R-universe builds this package from `nirs4all-r`.

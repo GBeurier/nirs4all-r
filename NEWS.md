@@ -1,5 +1,12 @@
 # nirs4all 0.9.0 (development version)
 
+- Run catalog recipes, including nested stacks, with `nirs4all_run_pipeline()`
+  over Core 0.8. Supply keyed operands separately. Use the chart and numerical
+  procedure APIs for analytical outputs. See the [workflow guide](docs/README.md).
+- Choose an explicit SPA profile. Generic selector recipes carry component
+  counts in `method_params`. Role import and fit refuse lossy class labels
+  before export. Existing envelope versions retain their distinct replay rules.
+
 - With Core 0.8 and DAG-ML 0.10, tuning results expose
   `native_hpo_resume_state` in place of `methods_hpo_resume_state`.
   Earlier native HPO archives with retired fields cannot be resumed.
