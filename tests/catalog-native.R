@@ -28,4 +28,16 @@ if (nzchar(Sys.getenv("NIRS4ALL_CORE_CLI")) && nzchar(Sys.getenv("NIRS4ALL_WORKF
   stopifnot(length(jsonlite::fromJSON(chart$record_json, simplifyVector = FALSE)$procedure_results[[1]]$outputs) > 0)
   operation$draws$sample_ids <- rev(ids)
   stopifnot(grepl("recorded draws", refusal(nirs4all_run_procedure_charts(X, ids, operation))))
+
+  # R lists must preserve both FALSE and the zero-based Prim permutation.
+  cluster <- function(params) {
+    chart <- nirs4all_run_procedure_charts(X, ids,
+      list(method_id = "diagnostics.hdbscan", params = params))
+    jsonlite::fromJSON(chart$record_json, simplifyVector = FALSE)$procedure_results[[1]]$outputs
+  }
+  order <- rev(seq_len(length(ids) - 1L) - 1L)
+  explicit <- cluster(list(count_self = FALSE, mst_tie_order = order))
+  stopifnot(length(explicit) > 0L,
+    identical(explicit, cluster(list(preset = "hdbscan_generic", mst_tie_order = order))))
+  stopifnot(grepl("mst_tie_order", refusal(cluster(list(mst_tie_order = order[-1L])))))
 }

@@ -1,5 +1,8 @@
 # nirs4all 0.9.0 (development version)
 
+- The final Methods 1.7 candidate changes fresh SAPS, mixed-effects, WVC
+  and continuum regression fits. WVC now centers the response. Use
+  `params` for the new HDBSCAN, ECR, diPLS, icoshift and airPLS options.
 - Run catalog recipes, including nested stacks, with `nirs4all_run_pipeline()`
   over Core 0.8. Supply keyed operands separately. Use the chart and numerical
   procedure APIs for analytical outputs. See the [workflow guide](docs/README.md).
