@@ -3,7 +3,8 @@
   catalog <- NULL
   function(method_id) {
     if (is.null(catalog)) {
-      methods <- jsonlite::fromJSON(n4m::n4m_manifest_json(), simplifyVector = FALSE)$methods
+      methods <- .nirs4all_workflow_native_call("methods-manifest",
+        list(methods_library = .nirs4all_pipeline_runtime(list())))$methods
       catalog <<- stats::setNames(methods, vapply(methods, `[[`, "", "method_id"))
     }
     if (!is.character(method_id) || length(method_id) != 1L || is.na(method_id) ||

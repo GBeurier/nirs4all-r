@@ -4,13 +4,31 @@
 \alias{nirs4all_pipeline_export}
 \alias{nirs4all_pipeline_load}
 \alias{nirs4all_pipeline_retrain}
+\alias{nirs4all_run_procedure_charts}
+\alias{nirs4all_run_numerical_procedure}
+\alias{nirs4all_role_operation}
+\alias{nirs4all_stack_export_affine}
 \title{Catalog native pipeline workflows}
 \description{Transport a finite catalog-native recipe to Core and DAG for cross-validation, selection, full refit and prediction from captured native state.}
 \usage{
 nirs4all_run_pipeline(dataset, pipeline, source_id = "spectra",
  methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")),
  run_id = paste0("run:r:pipeline:", basename(tempfile())),
+ cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"),
+ operands = NULL, prediction_names = NULL)
+nirs4all_run_procedure_charts(X, sample_ids, operation = NULL, axis = NULL,
+ recipe = NULL, training_envelope = NULL, bindings = list(),
+ package_id = paste0("package:r:", basename(tempfile())),
+ methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")),
+ methods_library_sha256 = Sys.getenv("N4M_EXPECTED_LIBRARY_SHA256"),
  cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"))
+nirs4all_run_numerical_procedure(request,
+ methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")),
+ cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"))
+nirs4all_role_operation(request, operation = c("fit", "apply", "select"),
+ methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")),
+ cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"))
+nirs4all_stack_export_affine(object, methods_library = NULL, cli = object$cli)
 nirs4all_pipeline_predict(object, X, sample_ids = NULL,
  methods_library = NULL,
  cli = object$cli)
@@ -20,19 +38,29 @@ nirs4all_pipeline_load(path,
  methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")))
 nirs4all_pipeline_retrain(object, dataset,
  methods_library = NULL,
- run_id = paste0("run:r:retrain:", basename(tempfile())), cli = object$cli)
+ run_id = paste0("run:r:retrain:", basename(tempfile())), cli = object$cli,
+ operands = NULL)
 }
 \arguments{
 \item{dataset}{A public dataset record or dataset object.}
-\item{pipeline}{Named list containing steps and candidates. Steps specify method_id, role and a named params list; candidates are parameter lists for the final model.}
+\item{pipeline}{A named list of steps and candidates, a stack specification with bases, or exact JSON. Steps carry method_id, role, params, fit_inputs and applicable execution policies. Use lists for singleton arrays and exact JSON for integers outside the safe range of R doubles.}
+\item{operands}{Core metadata, feature or domain tables keyed by identity. Supply fresh operands when retraining.}
+\item{prediction_names}{Optional names of output columns, in output order.}
+\item{operation}{A typed procedure request with optional targets, paired or independent inputs and recorded draws. For a role request, choose fit, apply or select.}
+\item{axis}{Optional spectral coordinates in column order.}
+\item{recipe,training_envelope}{Paths to a chart recipe and training envelope when no single operation is supplied.}
+\item{bindings}{Named chart inputs for targets, paired data, references and operators.}
+\item{package_id}{Identity of the procedure package.}
+\item{methods_library_sha256}{Expected SHA-256 digest of the Methods image.}
+\item{request}{Named list or exact JSON for a numerical procedure or a single authorized view. Role fitting takes a recipe, sample_ids, x and the required responses and inputs. Role application takes fitted and optionally x. Select returns Core's zero-based selected_indices.}
 \item{source_id}{Numeric source identity.}
 \item{methods_library}{Path to the native Methods shared library. Prediction and retraining inherit the object runtime when NULL; an explicit path overrides it. Runtime paths are not serialized into model exports.}
 \item{run_id}{Fresh campaign identity.}
 \item{cli}{Core native CLI executable.}
 \item{object}{A native pipeline returned by run or load.}
-\item{X}{Numeric prediction matrix.}
-\item{sample_ids}{Prediction sample identities.}
+\item{X}{Numeric sample-by-feature matrix.}
+\item{sample_ids}{Sample identities in matrix row order.}
 \item{path}{Native JSON envelope file. Export refuses overwrite.}
 }
 \details{The transport is nirs4all.native-pipeline.v1 JSON containing a native Package V2. It is separate from .n4a archive transport. Package fingerprints retain exact native JSON bytes. Numerical fitting and cold prediction execute in native Methods and DAG. Dependent origins and groups require declared leakage-safe folds. This API does not promise arbitrary Python model portability.}
-\value{Run, load and retrain return a native pipeline; predict returns native replay outputs; export invisibly returns its path.}
+\value{A native pipeline for deployable models or typed result blocks for terminal operations. Prediction returns replay outputs. Export invisibly returns its path. Affine export returns raw N4MM bytes for eligible scalar stacks. Procedure and role operations return owner records with the exact JSON in the native_json attribute.}

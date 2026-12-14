@@ -49,9 +49,11 @@ test_that("scheduled weights are projected by ID and reach the Methods fit", {
   from_dataset <- list(sample_weight = list(sample_ids = f$ids[order], values = weights[order]))
   expect_identical(role_cv(f, list(nir = source), steps, views, fit_inputs = from_dataset), estimate)
 
+  original <- influence
   influence$fit_sample_ids[[1L]] <- f$ids[f$valid[1L]]
   expect_error(role_cv(f, list(nir = source), steps, views, influence = influence),
     "cover the fit rows")
+  influence <- original
   expect_error(role_cv(f, list(nir = source), list(list(methodId = "models.regularized.ridge")),
     views, influence = influence), "require a declaring Methods step")
 })
@@ -79,7 +81,7 @@ test_that("spectral coordinates and block widths follow the selected columns", {
   expect_equal(role_cv(f, list(nir = source), steps, views),
     as.numeric(predict(direct, f$X[f$valid, columns])), tolerance = 1e-12)
   source$wavelengths <- NULL
-  expect_error(role_cv(f, list(nir = source), steps, views), "Missing required Methods fit input axis")
+  expect_error(role_cv(f, list(nir = source), steps, views), "missing required fit input 'axis'")
 
   mb <- list(list(methodId = "models.multiblock.mb_pls"))
   left <- list(X = f$X[, 1:2], sample_ids = f$ids)
@@ -90,54 +92,57 @@ test_that("spectral coordinates and block widths follow the selected columns", {
   from_blocks <- role_cv(f, list(left = left, right = right), mb, views)
   views <- list(x = fit_view("nir", f$ids[f$fit]),
     "x:validation" = fit_view("nir", f$ids[f$valid], "fold_validation"))
-  expect_error(role_cv(f, list(nir = source), mb, views), "Missing required Methods fit input blocks")
+  expect_error(role_cv(f, list(nir = source), mb, views), "missing required fit input 'blocks'")
   mb[[1L]]$params <- list(fit_inputs_v1 = list(blocks = list(2L, 4L)))
   expect_equal(role_cv(f, list(nir = source), mb, views), from_blocks, tolerance = 1e-12)
 })
 
-test_that("the manifest gates remaining row, feature and reference operands", {
+test_that("Core resolves shuffled operands only on the scheduled view", {
+  skip_on_os("windows")
   f <- role_fixture()
   ids <- f$ids
-  X <- f$X
-  columns <- c(4:6, 1:3)
-  reference <- (X + 0.013)[rev(seq_along(ids)), columns]
-  steps <- lapply(c("preprocessing.orthogonalization.epo", "selection.spa",
-    "models.sparse.group_sparse_pls", "models.transfer.di_pls"), function(methodId)
-      list(methodId = methodId, params = list()))
+  source <- list(X = f$X, sample_ids = ids)
+  views <- list(x = fit_view("nir", ids[f$fit]),
+    "x:validation" = fit_view("nir", ids[f$valid], "fold_validation"))
   table <- function(values) list(sample_ids = rev(ids), values = rev(values))
-  groups <- rep(c("one", "two"), length.out = length(ids))
-  folds <- rep(1:4, length.out = length(ids))
+  ridge <- list(methodId = "models.regularized.ridge")
+  epo <- list(list(methodId = "preprocessing.orthogonalization.epo"), ridge)
   external <- seq(0.4, 0.8, length.out = length(ids))
-  config <- list(sources = list(reference = list(X = reference, sample_ids = rev(ids),
-    feature_names = colnames(reference))),
-    fit_inputs = list(groups = table(groups), fold_ids = table(folds),
-      external_parameter = table(external), X_target = list(source = "reference")))
-  feature_groups <- rep(1:3, each = 2L)
-  fit <- list(X = X[f$fit, ], sample_ids = ids[f$fit],
-    blocks = list(list(source_feature_names = colnames(X), feature_groups = feature_groups)))
-  collect <- nirs4all:::.nirs4all_role_fit_inputs
-  inputs <- collect(steps, fit, ids[f$valid], config, NULL)
-  expect_identical(inputs$groups, groups[f$fit])
-  expect_identical(inputs$fold_ids, folds[f$fit])
-  expect_identical(inputs$external_parameter, external[f$fit])
-  expect_identical(inputs$feature_groups, feature_groups)
-  expect_identical(inputs$X_target, (X + 0.013)[f$fit, ])
-  expect_length(collect(list(list(methodId = "models.regularized.ridge")), fit,
-    ids[f$valid], config, NULL), 0L)
+  fit <- function(steps, ...) role_cv(f, list(nir = source), steps, views, list(...))
+  estimate <- fit(epo, external_parameter = table(external))
+  external[f$valid] <- 100
+  expect_identical(fit(epo, external_parameter = table(external)), estimate)
+  grouped <- epo
+  grouped[[1]]$params <- list(differences = "groups")
+  groups <- rep(c("one", "two"), length.out = length(ids))
+  expect_identical(fit(grouped, groups = table(groups)),
+    fit(grouped, groups = table(as.integer(groups == "two"))))
+  interval <- list(list(methodId = "selection.interval_select", params = list(
+    interval_width = 3L, cv = 4L)), ridge)
+  folds <- rep(0:3, length.out = length(ids))
+  expect_identical(fit(interval, fold_ids = table(folds)),
+    fit(interval, fold_ids = list(sample_ids = ids[f$fit], values = folds[f$fit])))
 
-  fit$blocks[[1L]]$feature_groups <- NULL
-  expect_error(collect(steps, fit, ids[f$valid], config, NULL),
-    "Missing required Methods fit input feature_groups")
-  steps[[3L]]$params <- list(fit_inputs_v1 = list(feature_groups = as.list(feature_groups)))
-  expect_identical(collect(steps, fit, ids[f$valid], config, NULL)$feature_groups, feature_groups)
-  config$fit_inputs$X_target$sample_ids <- ids[f$valid[1L]]
-  expect_error(collect(steps, fit, ids[f$valid], config, NULL), "overlaps the fit or evaluation rows")
-  new_ids <- paste0("reference:", seq_along(ids))
-  config$sources$reference$sample_ids <- new_ids
-  config$fit_inputs$X_target$sample_ids <- new_ids[c(7L, 5L, 4L)]
-  expect_identical(collect(steps, fit, ids[f$valid], config, NULL)$X_target,
-    reference[c(7L, 5L, 4L), match(colnames(X), colnames(reference))])
-  config$fit_inputs$X_target <- NULL
-  expect_error(collect(steps, fit, ids[f$valid], config, NULL),
-    "Missing required Methods fit input X_target")
+  sparse <- list(list(methodId = "models.sparse.group_sparse_pls"))
+  expect_error(fit(sparse), "missing required fit input 'feature_groups'")
+  source$feature_groups <- rep(1:3, each = 2L)
+  estimate <- fit(sparse)
+  sparse[[1]]$params <- list(fit_inputs_v1 = list(feature_groups = as.list(source$feature_groups)))
+  source$feature_groups <- NULL
+  expect_identical(fit(sparse), estimate)
+
+  transfer <- list(list(methodId = "models.transfer.di_pls"))
+  expect_error(fit(transfer), "missing required fit input 'target_domain'")
+  domain <- function(reference, rows = NULL) role_cv(f, list(nir = source, ref = reference),
+    transfer, views, list(X_target = list(source = "ref", sample_ids = rows)))
+  reference <- list(X = f$X + 0.013, sample_ids = ids)
+  estimate <- domain(reference)
+  shuffled <- list(X = reference$X[rev(seq_along(ids)), c(4:6, 1:3)], sample_ids = rev(ids))
+  expect_identical(domain(shuffled), estimate)
+  for (row in c(f$fit[1], f$valid[1]))
+    expect_error(domain(reference, ids[row]), "overlaps the fit or evaluation rows")
+  reference$sample_ids <- paste0("reference:", seq_along(ids))
+  shuffled$sample_ids <- rev(reference$sample_ids)
+  rows <- reference$sample_ids[c(7L, 5L, 4L)]
+  expect_identical(domain(shuffled, rows), domain(reference, rows))
 })

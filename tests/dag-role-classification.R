@@ -122,9 +122,9 @@ if (.Platform$OS.type == "windows" ||
   regressor <- list("model:nir" = list(type = "N4mRolePipeline", steps = list(
     list(methodId = "models.pls.pls_regression", params = list(n_components = 2L)))))
   wrong <- prepare(TRUE, declared(), regressor)
-  refused(wrong$controller$invoke(task("REFIT", train_ids)), "requires a terminal Methods classifier")
+  refused(wrong$controller$invoke(task("REFIT", train_ids)), "not used by any step of the pipeline 'labels'")
   wrong$controller$close()
   undeclared <- prepare(TRUE, NULL)
-  refused(undeclared$controller$invoke(task("REFIT", train_ids)), "class labels must be a vector")
+  refused(undeclared$controller$invoke(task("REFIT", train_ids)), "not used by any step of the pipeline 'y'")
   undeclared$controller$close()
 }

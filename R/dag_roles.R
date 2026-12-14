@@ -81,114 +81,88 @@
     substring(step$class, 5L), params = params)
 })
 
+# The process host extracts the feature layout and the source tables. Core
+# resolves keyed operands against the DAG-selected training view.
 .nirs4all_role_fit_inputs <- function(steps, train, valid_ids, config, influence) {
-  input_names <- c("axis", "blocks", "groups", "fold_ids", "sample_weight",
-    "target_domain", "external_parameter", "feature_groups")
-  declarations <- stats::setNames(vector("list", length(input_names)), input_names)
-  required <- list()
-  static <- list()
-  native_steps <- .nirs4all_role_native_steps(steps)
-  for (i in seq_along(native_steps)) {
-    step <- native_steps[[i]]
-    manifest <- .nirs4all_method_manifest(step$method_id)
-    declared <- intersect(input_names, names(Filter(function(use) use != "none", manifest$inputs)))
-    for (name in declared) declarations[[name]] <- TRUE
-    for (name in declared[unlist(manifest$inputs[declared], use.names = FALSE) == "required"])
-      required[[name]] <- step$method_id
-    for (condition in manifest$required_when) {
-      if (!condition$input %in% declared) next
-      value <- step$params[[condition$parameter]]
-      if (is.null(value)) {
-        param <- Filter(function(spec) identical(spec$name, condition$parameter), manifest$params)
-        value <- param[[1L]]$default
-      }
-      if (value %in% unlist(condition$values, use.names = FALSE))
-        required[[condition$input]] <- step$method_id
+  # A single adapter can serve several nodes. Extract only source tables
+  # requested by the current operator, using Core's live input declarations.
+  declared <- lapply(steps, function(step) {
+    id <- if (is.null(step$class)) step$methodId else substring(step$class, 5L)
+    uses <- .nirs4all_method_manifest(id)$inputs
+    names(Filter(function(use) use != "none", uses))
+  })
+  keys <- unlist(declared, use.names = FALSE)
+  keys[keys == "target_domain"] <- "X_target"
+  inputs <- config$fit_inputs[intersect(names(config$fit_inputs), keys)]
+  if (identical(influence$mechanism, "sample_weights")) {
+    .nirs4all_role_require(is.null(inputs$sample_weight) &&
+      length(influence$fit_sample_ids) == length(train$sample_ids),
+      "Scheduled weights require a single weight source and must cover the fit rows")
+    inputs$sample_weight <- list(sample_ids = influence$fit_sample_ids, values = influence$row_weights)
+  }
+  reference <- inputs$X_target
+  inputs$X_target <- NULL
+  for (key in names(inputs)) {
+    table <- inputs[[key]]
+    table$sample_ids <- as.list(.nirs4all_role_ids(table$sample_ids, key))
+    values <- unlist(table$values, use.names = FALSE)
+    if (key == "groups" && is.character(values))
+      values <- match(values, sort(unique(values), method = "radix")) - 1L
+    table$values <- as.list(values)
+    inputs[[key]] <- table
+  }
+  if (!is.null(reference)) {
+    source <- config$sources[[reference$source]]
+    features <- unlist(lapply(train$blocks, `[[`, "source_feature_names"), use.names = FALSE)
+    columns <- match(features, source$feature_names)
+    .nirs4all_role_require(!anyNA(columns) && length(columns) == ncol(train$X) &&
+      !anyDuplicated(columns), "Methods X_target must align with the fit columns")
+    inputs$target_domain <- list(sample_ids = as.list(source$sample_ids),
+      values = unname(source$X[, columns, drop = FALSE]))
+    if (!is.null(reference$sample_ids)) {
+      inputs$reference_ids <- as.list(.nirs4all_role_ids(reference$sample_ids, "Reference IDs"))
+      inputs$excluded_ids <- as.list(valid_ids)
     }
+  }
+  metadata <- .nirs4all_role_empty()
+  if (length(train$blocks) > 1L)
+    metadata$blocks <- lapply(train$blocks, function(block) ncol(block$X))
+  for (key in c("wavelengths", "feature_groups")) {
+    values <- lapply(train$blocks, `[[`, key)
+    if (all(lengths(values) > 0L))
+      metadata[[if (key == "wavelengths") "axis" else key]] <- as.list(unlist(values, use.names = FALSE))
+  }
+  inputs$columns <- metadata
+  for (i in seq_along(steps)) {
     carrier <- steps[[i]]$params[["fit_inputs_v1"]]
     if (is.null(carrier)) next
-    carrier <- .nirs4all_role_map(carrier, "Methods fit_inputs_v1")
+    .nirs4all_role_map(carrier, "Methods fit_inputs_v1")
     for (name in names(carrier)) {
-      .nirs4all_role_require(name %in% intersect(declared, c("blocks", "feature_groups")) &&
-        is.null(static[[name]]) && length(carrier[[name]]) > 0L,
-        paste("Invalid or repeated Methods fit_inputs_v1 input", name, "for", step$method_id))
-      static[[name]] <- unlist(carrier[[name]], use.names = FALSE)
+      .nirs4all_role_require(name %in% intersect(declared[[i]], c("blocks", "feature_groups")) &&
+        is.null(inputs[[name]]) && length(carrier[[name]]) > 0L,
+        paste("Invalid or repeated Methods fit_inputs_v1 input", name))
+      inputs[[name]] <- as.list(carrier[[name]])
     }
   }
+  inputs
+}
 
-  project <- function(input, name, exact = FALSE) {
-    if (is.null(input)) return(NULL)
-    input <- .nirs4all_role_map(input, paste("Methods fit input", name), TRUE)
-    ids <- .nirs4all_role_ids(input[["sample_ids"]], paste(name, "sample IDs"))
-    values <- input[["values"]]
-    if (is.list(values) && all(lengths(values) == 1L))
-      values <- unlist(values, use.names = FALSE)
-    rows <- match(train$sample_ids, ids)
-    .nirs4all_role_require(is.null(dim(values)) && length(values) == length(ids) &&
-      !anyNA(rows) && (!exact || length(ids) == length(rows)),
-      paste("Methods fit input", name, "must have one value per ID and cover the fit rows"))
-    unname(values[rows])
-  }
-  weights <- config$fit_inputs[["sample_weight"]]
-  if (identical(influence$mechanism, "sample_weights")) {
-    .nirs4all_role_require(isTRUE(declarations$sample_weight) && is.null(weights),
-      "Scheduled sample weights require a declaring Methods step and a single weight source")
-    weights <- list(sample_ids = influence$fit_sample_ids, values = influence$row_weights)
-  }
-  target_domain <- function(reference) {
-    if (is.null(reference)) return(NULL)
-    name <- reference[["source"]]
-    .nirs4all_role_require(name %in% names(config$sources), "Unknown Methods X_target source")
-    source <- config$sources[[name]]
-    ids <- reference[["sample_ids"]]
-    if (is.null(ids)) {
-      ids <- train$sample_ids
-    } else {
-      ids <- .nirs4all_role_ids(ids, "Methods X_target reference sample IDs")
-      .nirs4all_role_require(!any(ids %in% c(train$sample_ids, valid_ids)),
-        "Methods X_target reference partition overlaps the fit or evaluation rows")
-    }
-    rows <- match(ids, source$sample_ids)
-    column_names <- unlist(lapply(train$blocks, `[[`, "source_feature_names"), use.names = FALSE)
-    columns <- match(column_names, source$feature_names)
-    .nirs4all_role_require(!anyNA(rows) && length(columns) == ncol(train$X) &&
-      !anyNA(columns) && !anyDuplicated(columns),
-      "Methods X_target must cover the declared sample IDs and align with the fit columns")
-    source$X[rows, columns, drop = FALSE]
-  }
-  feature_input <- function(name) {
-    values <- lapply(train$blocks, `[[`, name)
-    if (length(values) && all(lengths(values) > 0L)) unlist(values, use.names = FALSE)
-  }
-  supplied <- list()
-  for (name in names(Filter(isTRUE, declarations))) {
-    value <- switch(name,
-      axis = feature_input("wavelengths"),
-      blocks = if (length(train$blocks) > 1L) vapply(train$blocks,
-        function(block) ncol(block$X), integer(1)),
-      feature_groups = feature_input("feature_groups"),
-      sample_weight = project(weights, name, identical(influence$mechanism, "sample_weights")),
-      target_domain = target_domain(config$fit_inputs[["X_target"]]),
-      project(config$fit_inputs[[name]], name))
-    if (!is.null(static[[name]])) value <- static[[name]]
-    argument <- if (identical(name, "target_domain")) "X_target" else name
-    if (is.null(value) && !is.null(required[[name]]))
-      stop("Missing required Methods fit input ", argument, " for ", required[[name]],
-        call. = FALSE)
-    supplied[[argument]] <- value
-  }
-  supplied
+.nirs4all_role_recipe <- function(steps) {
+  list(pipeline = lapply(steps, function(step) {
+    params <- step$params
+    if (!length(params)) params <- .nirs4all_role_empty()
+    list(class = paste0("n4m:", step$method_id), params = params)
+  }))
 }
 
 .nirs4all_role_dispose <- function(model) {
-  # n4m's public R role API uses native external-pointer finalizers, rather
-  # than a dispose method. Drop the pointer and checkpoint references before
-  # collecting, so release completes the upstream C finalizer synchronously.
+  # Direct comparison models hold external pointers. Core models are plain values.
   if (!is.null(model) && is.environment(model$state)) {
     model$state$pointer <- NULL
     model$state$n4me <- NULL
+    invisible(gc())
   }
-  invisible(gc())
+  invisible(NULL)
 }
 
 #' Prepare a native Methods multimodal DAG process adapter
@@ -314,7 +288,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
   operators <- .nirs4all_role_map(operators, "Current operators", TRUE)
   for (operator in operators) {
     steps <- .nirs4all_role_native_steps(.nirs4all_role_steps(list(), operator))
-    n4m::n4m_role_pipeline(steps) # Native recipe validation; no fit.
+    for (step in steps) .nirs4all_method_manifest(step$method_id)
   }
   .nirs4all_role_require(is.list(controller_manifest) && is.list(trusted_manifest) &&
     .nirs4all_role_equal(controller_manifest, trusted_manifest),
@@ -467,59 +441,61 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
   rows_json <- function(X) lapply(seq_len(nrow(X)), function(i) as.list(unname(X[i, ])))
   # The terminal Methods role matches the declared task. A classifier's fitted or imported
   # classes must be exactly the vocabulary ids 0..k-1: never padded or reordered.
-  learner <- function(model) {
-    role <- tail(n4m::n4m_role_pipeline_steps(model)$role, 1L)
+  learner <- function(info) {
     if (is.null(classification)) {
-      .nirs4all_role_require(identical(role, "regressor"),
+      .nirs4all_role_require(is.null(info$classes),
         "Methods R controller accepts regressors unless a classification is declared")
       return(list())
     }
-    .nirs4all_role_require(identical(role, "classifier"),
+    .nirs4all_role_require(!is.null(info$classes),
       "A declared classification requires a terminal Methods classifier")
-    classes <- as.double(n4m::n4m_classes(model))
+    classes <- as.double(unlist(info$classes))
     .nirs4all_role_require(identical(classes, as.double(seq_along(classification$class_labels) - 1L)),
       sprintf("The Methods classifier knows class ids [%s], not the declared vocabulary ids 0..%d",
         paste(classes, collapse = ", "), length(classification$class_labels) - 1L))
     list(class_ids = as.list(classes))
   }
-  # Methods class ids (scored on `oof`) and each declared auxiliary port, one Methods column per
-  # class id in vocabulary order. A method without the capability is refused by Methods.
-  class_blocks <- function(block, model, base) {
+  class_blocks <- function(block, prediction, base) {
     k <- length(classification$class_labels)
-    ids <- as.double(stats::predict(model, block$X, type = "class"))
+    ids <- unlist(prediction$values, use.names = FALSE)
     .nirs4all_role_require(length(ids) == length(block$sample_ids) && !anyNA(ids) &&
       all(ids == floor(ids) & ids >= 0 & ids < k),
       "Native class predictions must be class ids of the declared vocabulary")
-    ids <- matrix(ids, ncol = 1L)
-    blocks <- list(c(base, list(producer_port = "oof", values = rows_json(ids),
+    blocks <- list(c(base, list(producer_port = "oof", values = prediction$values,
       target_names = as.list(config$target_names))))
     names <- as.list(paste0(config$target_names, ":", classification$class_labels))
     for (port in classification$prediction_ports) {
-      values <- stats::predict(model, block$X,
-        type = if (identical(port, "probabilities")) "prob" else "decision")
-      .nirs4all_role_require(is.matrix(values) && is.numeric(values) &&
-        identical(dim(values), c(length(block$sample_ids), k)) && all(is.finite(values)),
+      values <- prediction[[port]]
+      .nirs4all_role_require(length(values) == length(ids) && all(lengths(values) == k) &&
+        all(is.finite(unlist(values))),
         sprintf("Native %s must be one finite row of %d class columns per sample", port, k))
-      values <- unname(values)
       blocks[[length(blocks) + 1L]] <- c(base, list(producer_port = port,
-        values = rows_json(values), target_names = names))
+        values = values, target_names = names))
     }
     blocks
   }
-  result <- function(task, block, model, refs = list(), handles = .nirs4all_role_empty()) {
+  result <- function(task, block, model, refs = list(), handles = .nirs4all_role_empty(), fit_ids = NULL) {
     node <- task$node_plan
     base <- list(producer_node = node$node_id,
       partition = if (identical(task$phase, "FIT_CV")) "validation" else "final",
       fold_id = task$fold_id, sample_ids = as.list(block$sample_ids))
+    ports <- classification$prediction_ports
+    prediction <- nirs4all_role_operation(list(fitted = model, x = unname(block$X),
+      feature_names = as.list(block$feature_names), probabilities = "probabilities" %in% ports,
+      decision_scores = "decision_scores" %in% ports), "apply")
+    if (!is.null(fit_ids)) {
+      classes <- learner(prediction)
+      audit("fit", node$node_id, fit_ids, classes)
+    }
     if (is.null(classification)) {
-      values <- stats::predict(model, block$X)
+      values <- do.call(rbind, lapply(prediction$values, unlist))
       if (is.numeric(values) && is.null(dim(values))) values <- matrix(values, ncol = 1L)
       values <- .nirs4all_role_matrix(values, block$sample_ids, "Methods predictions")
       .nirs4all_role_require(ncol(values) == length(config$target_names), "Prediction target width mismatch")
       blocks <- list(c(base, list(values = rows_json(values),
         target_names = as.list(config$target_names))))
     } else {
-      blocks <- class_blocks(block, model, base)
+      blocks <- class_blocks(block, prediction, base)
     }
     out <- list(node_id = node$node_id, outputs = .nirs4all_role_empty(),
       artifacts = refs, artifact_handles = handles,
@@ -622,9 +598,15 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     model <- NULL
     retained <- FALSE
     on.exit(if (!retained) dispose(model, request$node_id), add = TRUE)
-    model <- n4m::n4m_role_pipeline_import(native_steps,
-      lapply(saved$states, function(state) as.raw(unlist(state, use.names = FALSE))), feature_names)
-    classes <- learner(model)
+    .nirs4all_role_require(length(native_steps) == length(saved$states), "Unexpected state count")
+    model <- list(schema = .nirs4all_role_schema, recipe = .nirs4all_role_recipe(native_steps),
+      n_features = length(feature_names), feature_names = as.list(feature_names),
+      states = Map(function(step, state) {
+        bytes <- as.raw(unlist(state, use.names = FALSE))
+        list(method_id = step$method_id, sha256 = hash(bytes),
+          n4me_base64 = gsub("\n", "", jsonlite::base64_enc(bytes), fixed = TRUE))
+      }, native_steps, saved$states))
+    classes <- learner(nirs4all_role_operation(list(fitted = model), "apply"))
     handle <- keep(list(model = model, node_id = saved$node_id,
       params_fingerprint = saved$params_fingerprint, steps = saved$steps,
       feature_names = feature_names, artifact = request$artifact))
@@ -690,19 +672,19 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     # A Methods classifier fits on the integral class ids as one numeric vector, which the n4m
     # binding passes unchanged as `labels`; a regressor fits on the target matrix.
     fit_inputs <- .nirs4all_role_fit_inputs(expected_steps, train, valid$sample_ids, config, influence)
-    model <- do.call(n4m::n4m_estimator_fit, c(list(
-      n4m::n4m_role_pipeline(.nirs4all_role_native_steps(expected_steps)),
-      train$X, if (is.null(classification)) y else y[, 1L]), fit_inputs))
-    classes <- learner(model)
-    audit("fit", node$node_id, train$sample_ids, classes)
-    if (identical(task$phase, "FIT_CV")) return(result(task, valid, model))
-    states <- n4m::n4m_role_pipeline_export(model, allow_training_rows = FALSE)
+    request <- list(recipe = .nirs4all_role_recipe(.nirs4all_role_native_steps(expected_steps)),
+      sample_ids = as.list(train$sample_ids), feature_names = as.list(train$feature_names),
+      x = unname(train$X))
+    if (is.null(classification)) request$y <- unname(y) else request$labels <- as.list(y[, 1L])
+    model <- nirs4all_role_operation(c(request, fit_inputs))
+    if (identical(task$phase, "FIT_CV")) return(result(task, valid, model, fit_ids = train$sample_ids))
+    states <- model$states
     .nirs4all_role_require(length(states) == length(expected_steps),
       "Portable Methods RAW requires one N4ME state per declared recipe step")
     saved <- list(schema = wrapper_schema, node_id = node$node_id,
       params_fingerprint = node$params_fingerprint, target_names = as.list(config$target_names),
       steps = expected_steps, feature_names = as.list(train$feature_names),
-      states = lapply(states, function(state) as.list(as.integer(state$n4me))))
+      states = lapply(states, function(state) as.list(as.integer(jsonlite::base64_dec(state$n4me_base64)))))
     # A classifier wrapper also binds the ordered class vocabulary of its class ids.
     if (!is.null(classification)) saved$class_labels <- as.list(classification$class_labels)
     payload <- charToRaw(as.character(jsonlite::toJSON(saved, auto_unbox = TRUE, null = "null", digits = I(17L))))
@@ -713,7 +695,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     ref <- list(id = artifact_id, kind = "methods_role_pipeline", controller_id = .nirs4all_role_id,
       backend = "raw", uri = paste0("artifacts/", fingerprint, ".json"), content_fingerprint = fingerprint,
       size_bytes = length(payload), plugin = .nirs4all_role_plugin, plugin_version = .nirs4all_role_version)
-    out <- result(task, valid, model, list(ref))
+    out <- result(task, valid, model, list(ref), fit_ids = train$sample_ids)
     handle <- keep(list(model = model, node_id = node$node_id, params_fingerprint = node$params_fingerprint,
       steps = expected_steps, feature_names = train$feature_names, artifact = ref))
     out$artifact_handles[[artifact_id]] <- handle

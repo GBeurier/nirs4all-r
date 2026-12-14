@@ -52,16 +52,53 @@ nirs4all_role_steps <- function(pipeline) {
 #' @export
 nirs4all_fit_role_recipe <- function(recipe, X, y, sample_ids = NULL, row_inputs = list()) {
   definition <- nirs4all_load_pipeline(recipe)
-  pipeline <- n4m::n4m_role_pipeline(nirs4all_role_steps(definition$pipeline))
-  aligned <- nirs4all_role_row_inputs(row_inputs,
-    if (length(row_inputs)) nirs4all_role_sample_ids(sample_ids, X))
+  steps <- nirs4all_role_steps(definition$pipeline)
+  if (!length(steps)) stop("A role recipe requires at least one step")
+  ids <- nirs4all_role_sample_ids(sample_ids, X)
+  aligned <- nirs4all_role_row_inputs(row_inputs, ids)
   X <- nirs4all_matrix(X, allow_missing = TRUE)
-  fitted <- if (length(aligned)) {
-    n4m::n4m_estimator_fit(pipeline, X, y, external_parameter = aligned$external_parameter)
+  n <- nrow(X)
+  if (is.null(ids)) ids <- paste0("row:", seq_len(n))
+  terminal <- .nirs4all_method_manifest(steps[[length(steps)]]$method_id)
+  roles <- unlist(terminal$roles)
+  if (!any(roles %in% c("regressor", "classifier")))
+    stop(sprintf("step %d (%s): a role pipeline ends with one regressor or classifier",
+                 length(steps) - 1L, terminal$method_id), call. = FALSE)
+  # Local V8 state stays private, equivalent to the R binding's in-memory
+  # checkpoint. The separate artifact export still requires explicit opt-in.
+  request <- list(recipe = .nirs4all_role_recipe(steps), sample_ids = as.list(ids),
+                  x = unname(X), allow_training_rows = TRUE)
+  if (!is.null(colnames(X))) request$feature_names <- as.list(colnames(X))
+  if (length(aligned)) request$external_parameter <- list(
+    sample_ids = as.list(ids), values = as.list(aligned$external_parameter))
+  labels <- NULL
+  if ("classifier" %in% roles) {
+    if (!is.null(dim(y)) || length(y) != n || anyNA(y))
+      stop(sprintf("class labels must be a vector of %d values", n))
+    if (is.factor(y) || is.character(y)) {
+      y <- as.character(y)
+      labels <- sort(unique(y), method = "radix")
+    } else {
+      if (!is.numeric(y) || any(!is.finite(y))) stop("Expected finite class labels")
+      if (any(y != floor(y))) labels <- sort(unique(y))
+    }
+    request$labels <- as.list(if (is.null(labels)) unname(y) else match(y, labels) - 1L)
   } else {
-    n4m::n4m_estimator_fit(pipeline, X, y)
+    if (!is.numeric(y) || !(is.matrix(y) || is.null(dim(y))))
+      stop("Expected a numeric response vector or matrix")
+    if (NROW(y) != n)
+      stop(sprintf("y has %d %s; X has %d rows", NROW(y),
+        if (is.matrix(y)) "rows" else "values", n))
+    request$y <- unname(as.matrix(y))
   }
-  nirs4all_role_fitted(definition, fitted)
+  fitted <- nirs4all_role_operation(request)
+  # Preserve the existing R replay and trained-envelope API over Core's
+  # N4ME states. No fitting occurs during import.
+  model <- n4m::n4m_role_pipeline_import(steps,
+    lapply(fitted$states, function(state) jsonlite::base64_dec(state$n4me_base64)),
+    colnames(X), labels)
+  model$state$y_vector <- is.null(dim(y))
+  nirs4all_role_fitted(definition, model)
 }
 
 # Named row inputs aligned to `sample_ids` (the IDs of the rows, in order), as

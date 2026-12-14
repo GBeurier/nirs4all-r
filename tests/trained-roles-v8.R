@@ -334,9 +334,9 @@ refused(nirs4all_import_trained_pipeline(exact_of(beyond_document)),
 at_limit <- nirs4all_import_trained_pipeline(with_table("9007199254740992,-9007199254740992"))
 stopifnot(identical(n4m::n4m_role_pipeline_info(at_limit$role_pipeline)$label_names,
                     c(2^53, -2^53)))
-beyond_fit <- nirs4all_fit_role_recipe(class_recipe, x_train,
-                                       ifelse(labels == "high", 0.5, 2^53 + 2))
-refused(nirs4all_export_trained_pipeline(beyond_fit), "is an integer beyond 2^53")
+# The Core fit crosses the V8 checkpoint boundary immediately.
+refused(nirs4all_fit_role_recipe(class_recipe, x_train,
+  ifelse(labels == "high", 0.5, 2^53 + 2)), "beyond +-2^53")
 
 # jsonlite reads "a\u0000x" as "a": an envelope holding the escape \u0000 (or a
 # NUL byte in its file) is refused before parsing, including in a nested

@@ -111,19 +111,28 @@ nirs4all_emsc <- function(degree = 2L) {
 nirs4all_spa <- function(..., profile, m_min = NULL, m_max = NULL,
     autoscaling = NULL, elimination = NULL, top_k = NULL, n_components = NULL,
     cv = NULL, scale = NULL) {
-  if (...length() || missing(profile))
+  # Preserve the R profile argument and accept its serialized Methods form.
+  choice <- list(...)
+  if (!missing(profile) && !length(choice)) {
+    if (identical(profile, "authors")) choice <- list(procedure = "qr_prefix_mlr")
+    else if (identical(profile, "auswahl_0_9")) choice <- list(preset = profile)
+  } else if (!missing(profile)) stop("Ambiguous SPA profile")
+  if (!identical(choice, list(preset = "auswahl_0_9")) &&
+      !identical(choice, list(procedure = "qr_prefix_mlr")))
     stop("SPA changed in Methods 1.7. Specify profile and named parameters, e.g. profile = 'auswahl_0_9', top_k = 5L, n_components = 2L",
          call. = FALSE)
-  params <- Filter(Negate(is.null), list(profile = profile, m_min = m_min, m_max = m_max,
+  params <- Filter(Negate(is.null), c(choice, list(m_min = m_min, m_max = m_max,
     autoscaling = autoscaling, elimination = elimination, top_k = top_k,
-    n_components = n_components, cv = cv, scale = scale))
-  params <- .nirs4all_method_params(.nirs4all_method_manifest("selection.spa"), params)
+    n_components = n_components, cv = cv, scale = scale)))
   .nirs4all_spa_profile(params)
+  params <- .nirs4all_method_params(.nirs4all_method_manifest("selection.spa"), params)
   structure(list(kind = "spa", params = params), class = "nirs4all_step")
 }
 
 .nirs4all_spa_profile <- function(params) {
   profile <- params[["profile"]]
+  if (identical(params$preset, "auswahl_0_9")) profile <- "auswahl_0_9"
+  if (identical(params$procedure, "qr_prefix_mlr")) profile <- "authors"
   authors <- c("m_min", "m_max", "autoscaling", "elimination", "validation_fold")
   auswahl <- c("top_k", "n_components", "cv", "scale")
   if (is.null(profile) || (identical(profile, "authors") && any(auswahl %in% names(params))) ||
@@ -153,7 +162,6 @@ nirs4all_n4m_selector <- function(method, n_components = NULL, params = list()) 
     params$n_components <- n_components
   }
   params <- .nirs4all_method_params(manifest, params)
-  if (identical(method, "selection.spa")) .nirs4all_spa_profile(params)
   structure(list(kind = "n4m_selector", method = method, params = params),
             class = "nirs4all_step")
 }
@@ -364,9 +372,11 @@ nirs4all_fit_transform <- function(X, steps, y = NULL) {
       if (is.null(step$params) || !is.null(step$n_components))
         stop("Refitting this historical selector requires an explicit Methods 1.7 recipe",
              call. = FALSE)
-      estimator <- do.call(n4m::n4m_constructor(method), step$params)
-      fitted <- n4m::n4m_estimator_fit(estimator, X = X, y = y)
-      states[[index]] <- as.integer(n4m::n4m_selected_indices(fitted))
+      recipe <- .nirs4all_role_recipe(list(list(method_id = method, params = step$params)))
+      ids <- if (!is.null(rownames(X))) rownames(X) else paste0("row:", seq_len(nrow(X)))
+      selected <- nirs4all_role_operation(list(recipe = recipe, sample_ids = as.list(ids),
+        x = unname(X), y = matrix(y)), "select")
+      states[[index]] <- as.integer(unlist(selected$selected_indices)) + 1L
     }
     if (identical(steps[[index]]$kind, "concat")) {
       branch_fits <- lapply(steps[[index]]$branches, function(branch)

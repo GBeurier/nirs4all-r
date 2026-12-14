@@ -696,3 +696,28 @@ requires no user-written adapter and preserves the package's controller identity
 Each numerical input declares its ordered sample IDs, matrix `x` and target names;
 target values `y` are refused. Core checks the exact loaded library snapshot and
 ABI, DAG-ML validates and schedules PREDICT, and Methods owns the numerical state.
+
+### Native catalog requests
+
+Set `NIRS4ALL_CORE_CLI` and `N4M_LIBRARY_PATH` to matching builds of the
+Core archive executable and Methods. The installed R SDK uses the Core
+manifest for catalog discovery. For example, given a public dataset record
+and a named list of weights indexed by sample ID, run
+
+```r
+step <- list(method_id = "models.regularized.weighted_pls", role = "regressor",
+             params = list(n_components = 2L),
+             fit_inputs = list(sample_weight = list(metadata = "weight")))
+model <- nirs4all_run_pipeline(dataset,
+  list(steps = list(step), candidates = list(list())),
+  operands = list(metadata = list(weight = weights)))
+```
+
+DAG schedules the folds. Core joins the weights to the training identities
+and refuses missing rows. Supply new operands to `nirs4all_pipeline_retrain`.
+For a stack, pass the Core recipe with its ordered `bases`. For a retained-row
+artifact, set `allow_training_rows_in_artifact` on the step only when authorized.
+Use `nirs4all_run_procedure_charts` with the library digest in
+`N4M_EXPECTED_LIBRARY_SHA256` for typed procedures and chart packages.
+Use `nirs4all_run_numerical_procedure` for dedicated analysis requests.
+See `?nirs4all_run_pipeline` and `tests/catalog-native.R` for details.

@@ -3,24 +3,30 @@
   Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH"))
 }
 
+.nirs4all_json <- function(value) {
+  if (is.character(value) && length(value) == 1L) return(value)
+  as.character(jsonlite::toJSON(value, auto_unbox = TRUE, digits = I(17L), null = "null", na = "null"))
+}
+
 .nirs4all_pipeline_recipe_json <- function(pipeline) {
-  encode <- function(x) jsonlite::toJSON(x, auto_unbox = TRUE, digits = I(17L), null = "null")
+  if (is.character(pipeline)) return(pipeline)
   object <- function(x) {
-    if (length(x) == 0L) return("{}")
-    if (is.null(names(x)) || any(names(x) == "")) stop("Pipeline parameters must be named lists")
-    encode(x)
+    if (!length(x)) return(.nirs4all_role_empty())
+    .nirs4all_role_map(x, "Pipeline parameters")
   }
-  if (!is.list(pipeline) || !setequal(names(pipeline), c("steps", "candidates")))
-    stop("Pipeline requires exactly steps and candidates")
-  steps <- vapply(pipeline$steps, function(step) {
-    if (!is.list(step) || !all(names(step) %in% c("method_id", "role", "params")) ||
-        !all(c("method_id", "role") %in% names(step))) stop("Invalid pipeline step")
-    paste0('{"method_id":', encode(step$method_id), ',"role":', encode(step$role),
-           ',"params":', object(step$params), '}')
-  }, character(1))
-  candidates <- vapply(pipeline$candidates, object, character(1))
-  paste0('{"steps":[', paste(steps, collapse = ","), '],"candidates":[',
-         paste(candidates, collapse = ","), ']}')
+  step <- function(x) {
+    x$params <- object(x$params)
+    x
+  }
+  if (!is.null(pipeline$bases)) {
+    pipeline$bases <- lapply(pipeline$bases, step)
+  } else {
+    if (!setequal(names(pipeline), c("steps", "candidates")))
+      stop("Pipeline requires exactly steps and candidates")
+    pipeline$steps <- lapply(pipeline$steps, step)
+    pipeline$candidates <- lapply(pipeline$candidates, object)
+  }
+  .nirs4all_json(pipeline)
 }
 
 # Product transport over native DAG pipeline recipes; no numerical operations.
@@ -30,13 +36,61 @@
 nirs4all_run_pipeline <- function(dataset, pipeline, source_id = "spectra",
     methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")),
     run_id = paste0("run:r:pipeline:", basename(tempfile())),
-    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"),
+    operands = NULL, prediction_names = NULL) {
   if (inherits(dataset, "nirs4all_dataset")) dataset <- dataset$record
+  recipe <- .nirs4all_pipeline_recipe_json(pipeline)
+  stack <- !is.null(if (is.character(pipeline))
+    jsonlite::fromJSON(recipe, simplifyVector = FALSE)$bases else pipeline$bases)
+  request <- paste0('{"dataset":', .nirs4all_json(dataset),
+    if (stack) ',"stack":' else ',"pipeline":', recipe,
+    if (!is.null(operands)) paste0(',"operands":', .nirs4all_json(operands)),
+    if (!is.null(prediction_names)) paste0(',"prediction_names":',
+      .nirs4all_json(as.list(prediction_names))), '}')
   result <- .nirs4all_workflow_native_call("pipeline-run", list(source_id = source_id,
-    methods_library = methods_library, run_id = run_id), .nirs4all_pipeline_record(paste0('{"dataset":', jsonlite::toJSON(dataset, auto_unbox = TRUE, digits = I(17L), null = "null"),
-      ',"pipeline":', .nirs4all_pipeline_recipe_json(pipeline), '}')), cli)
+    methods_library = methods_library, run_id = run_id), .nirs4all_pipeline_record(request), cli)
+  if (!is.null(result$blocks)) return(result)
   structure(list(native_json = attr(result, "native_json"), config = result$config,
                  outcome = result$training_outcome, cli = cli, methods_library = methods_library), class = "nirs4all_native_pipeline")
+}
+
+#' Run a typed operation or chart DSL with a binary64 source matrix
+nirs4all_run_procedure_charts <- function(X, sample_ids, operation = NULL, axis = NULL,
+    recipe = NULL, training_envelope = NULL, bindings = list(),
+    package_id = paste0("package:r:", basename(tempfile())),
+    methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")),
+    methods_library_sha256 = Sys.getenv("N4M_EXPECTED_LIBRARY_SHA256"),
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  if (!is.matrix(X) || !is.numeric(X) || nrow(X) != length(sample_ids))
+    stop("Expected a numeric matrix and one sample ID per row")
+  if (!is.null(operation) && (!is.null(recipe) || !is.null(training_envelope) || length(bindings)))
+    stop("An operation and chart recipe are mutually exclusive")
+  if (!all(names(.nirs4all_role_map(bindings, "Chart bindings")) %in%
+           c("targets", "paired", "references", "independent_operators", "procedure_references")))
+    stop("Unknown chart binding")
+  path <- tempfile()
+  on.exit(unlink(path))
+  writeBin(as.double(t(X)), path, size = 8L, endian = "little")
+  record <- c(list(sample_ids = as.list(sample_ids), cols = ncol(X), package_id = package_id),
+              bindings)
+  if (!is.null(axis)) record$axis <- as.list(axis)
+  payload <- .nirs4all_json(record)
+  if (!is.null(operation)) {
+    if (is.list(operation) && !length(operation$params)) operation$params <- .nirs4all_role_empty()
+    payload <- paste0(sub("}$", "", payload), ',"operation":', .nirs4all_json(operation), '}')
+  }
+  .nirs4all_workflow_native_call("procedure-charts-run",
+    list(matrix = path, recipe = recipe, training_envelope = training_envelope,
+         methods_library = methods_library, methods_library_sha256 = methods_library_sha256),
+    .nirs4all_pipeline_record(payload), cli)
+}
+
+#' Execute a structured analysis over keyed source rows
+nirs4all_run_numerical_procedure <- function(request,
+    methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")),
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  .nirs4all_workflow_native_call("numerical-procedure-run", list(methods_library = methods_library),
+    .nirs4all_pipeline_record(.nirs4all_json(request)), cli)
 }
 
 #' Predict from a portable native pipeline without fitting
@@ -75,15 +129,32 @@ nirs4all_pipeline_load <- function(path,
 #' Retrain a portable native pipeline in a fresh campaign
 nirs4all_pipeline_retrain <- function(object, dataset,
     methods_library = NULL,
-    run_id = paste0("run:r:retrain:", basename(tempfile())), cli = object$cli) {
+    run_id = paste0("run:r:retrain:", basename(tempfile())), cli = object$cli, operands = NULL) {
   if (is.null(methods_library)) methods_library <- .nirs4all_pipeline_runtime(object)
   stopifnot(inherits(object, "nirs4all_native_pipeline"))
   if (inherits(dataset, "nirs4all_dataset")) dataset <- dataset$record
-  data_json <- if (is.character(dataset) && length(dataset) == 1L) dataset else
-    jsonlite::toJSON(dataset, auto_unbox = TRUE, digits = I(17L), null = "null")
-  payload <- paste0('{"model":', object$native_json, ',"dataset":', data_json, '}')
+  payload <- paste0('{"model":', object$native_json, ',"dataset":', .nirs4all_json(dataset),
+    if (!is.null(operands)) paste0(',"operands":', .nirs4all_json(operands)), '}')
   result <- .nirs4all_workflow_native_call("pipeline-retrain",
     list(methods_library = methods_library, run_id = run_id), .nirs4all_pipeline_record(payload), cli)
   structure(list(native_json = attr(result, "native_json"), config = result$config,
     outcome = result$training_outcome, cli = cli, methods_library = methods_library), class = "nirs4all_native_pipeline")
+}
+
+#' Fit or apply a role pipeline on a single authorized view
+nirs4all_role_operation <- function(request, operation = c("fit", "apply", "select"),
+    methods_library = Sys.getenv("N4M_LIBRARY_PATH", Sys.getenv("N4M_LIB_PATH")),
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  .nirs4all_workflow_native_call(paste0("role-", match.arg(operation)),
+    list(methods_library = methods_library), .nirs4all_pipeline_record(.nirs4all_json(request)), cli)
+}
+
+
+#' Export a scalar affine stack as native N4MM bytes
+nirs4all_stack_export_affine <- function(object, methods_library = NULL, cli = object$cli) {
+  stopifnot(inherits(object, "nirs4all_native_pipeline"))
+  if (is.null(methods_library)) methods_library <- .nirs4all_pipeline_runtime(object)
+  value <- .nirs4all_workflow_native_call("stack-export-affine", list(methods_library = methods_library),
+    .nirs4all_pipeline_record(object$native_json), cli)
+  as.raw(unlist(value$n4mm, use.names = FALSE))
 }

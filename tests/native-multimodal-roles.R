@@ -183,7 +183,7 @@ if (.Platform$OS.type == "windows") {
   malformed_ref$content_fingerprint <- digest::digest(raw, algo = "sha256", serialize = FALSE)
   malformed_ref$uri <- paste0("artifacts/", malformed_ref$content_fingerprint, ".json")
   malformed_ref$size_bytes <- length(raw)
-  refused(replay$invoke(hydrate("nir", as.list(as.integer(raw)), malformed_ref)), "n4m_role_pipeline_import")
+  refused(replay$invoke(hydrate("nir", as.list(as.integer(raw)), malformed_ref)), "not an N4ME payload")
   for (name in names(handles)) replay$invoke(wire(list(operation = "release_hydrated_artifact_payload",
     schema_version = 1L, handle = handles[[name]])))
   replay$close()
