@@ -124,7 +124,7 @@ direct <- function(d, request) {
       probe <- n4m_estimator_transform(model, probe)
       out <- list(sample_ids=d$train_ids, values=x,
         validation=list(sample_ids=d$sample_ids, values=probe))
-      if (role == "selector") out$feature_ids <- as.list(paste0("f", n4m_selected_indices(model)-1))
+      if (role == "selector") out$feature_ids <- as.list(paste0("f", sort(n4m_selected_indices(model))-1))
     } else {
       out <- list(sample_ids=d$sample_ids, values=as.matrix(predict(model, probe)))
       if (role == "classifier" && !is.null(request$prediction_names)) {
