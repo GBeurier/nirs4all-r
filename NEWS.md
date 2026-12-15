@@ -1,5 +1,8 @@
 # nirs4all 0.9.0 (development version)
 
+- Target Methods 1.9 (ABI 2.31). Fresh fits use the corrected three-channel
+  AsLS penalty, explicit unclipped absorbance and requested spline degrees.
+  Refit migrated recipes and compare results before reusing prior scores.
 - The final Methods 1.7 candidate changes fresh SAPS, mixed-effects, WVC
   and continuum regression fits. WVC now centers the response. Use
   `params` for the new HDBSCAN, ECR, diPLS, icoshift and airPLS options.
