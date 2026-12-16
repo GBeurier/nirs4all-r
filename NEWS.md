@@ -1,4 +1,4 @@
-# nirs4all 0.9.0 (development version)
+# nirs4all 0.9.0 (2026-12-16)
 
 - Target Methods 1.10 (ABI 2.31). Transfer centroid and spread now use
   pooled PCA. EMSC refuses rank-deficient designs. VSN uses direct SVD
