@@ -159,9 +159,11 @@ joint <- nirs4all_controller(
 joint_pipeline <- nirs4all_pipeline(learner = joint)
 joint_fit <- nirs4all_fit(joint_pipeline, X, joint_y)
 joint_out <- nirs4all_predict(joint_fit, X)
+# Compare every returned value directly. Averaging the repeated predictions
+# again can round differently on platforms with binary64 accumulation.
 stopifnot(identical(dim(joint_out), dim(joint_y)),
           identical(colnames(joint_out), colnames(joint_y)),
-          identical(colMeans(joint_out), colMeans(joint_y)))
+          identical(as.vector(joint_out), rep(unname(colMeans(joint_y)), each = n)))
 refused(nirs4all_fit(joint_pipeline, X, joint_y[-1L, ]),
         "one row per sample", "matrix target rows")
 refused(nirs4all_fit(nirs4all_pipeline(learner = ordinary), X, joint_y),
