@@ -37,6 +37,8 @@ jobs:
       - uses: r-lib/actions/setup-r-dependencies@v2
         with:
           dependencies: '"hard"'
+          # No vignettes or rmarkdown. The automatic Pandoc probe also resolves Suggests.
+          install-pandoc: false
           extra-packages: |
             any::rcmdcheck
             local::${{ runner.temp }}/n4m_1.10.0.tar.gz
