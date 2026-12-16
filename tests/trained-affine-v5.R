@@ -1,4 +1,6 @@
 library(nirs4all)
+source(if (file.exists("helpers/core_roles.R"))
+  "helpers/core_roles.R" else "tests/helpers/core_roles.R", local = TRUE)
 
 X <- outer(seq_len(21L), seq_len(12L), function(s, b)
   sin(s * b / 9) + cos(s + b / 7) + s * b / 100)
@@ -110,7 +112,10 @@ profiles <- list(
     baseline = list(nirs4all_snv()), native = list(nirs4all_msc())))),
     nirs4all_n4m_method("n_pls", params = list(
       mode_j = 3L, mode_k = 8L))))
-for (profile in profiles) check(profile)
+for (name in names(profiles)) {
+  if (!core_available && name %in% c("spa", "selector")) next
+  check(profiles[[name]])
+}
 
 original <- check(nirs4all_pipeline(learner = nirs4all_n4m_method(
   "bagging_pls", params = list(n_estimators = 7L, seed = 13L))))

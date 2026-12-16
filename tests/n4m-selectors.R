@@ -1,4 +1,6 @@
 library(nirs4all)
+source(if (file.exists("helpers/core_roles.R"))
+  "helpers/core_roles.R" else "tests/helpers/core_roles.R", local = TRUE)
 
 X <- outer(seq_len(37L), seq_len(12L), function(i, j)
   sin(i * j / 11) + cos(i / 3 + j / 7) + i * j / 170)
@@ -9,47 +11,51 @@ source(if (file.exists("helpers/n4m_selector_cases.R"))
   "helpers/n4m_selector_cases.R" else "tests/helpers/n4m_selector_cases.R")
 cases <- n4m_selector_cases()
 
-for (method in names(cases)) {
-  step <- nirs4all_n4m_selector(method, params = cases[[method]])
-  pipeline <- nirs4all_pipeline(list(step), nirs4all_pls(1L))
-  fit <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
-  native <- n4m::n4m_estimator_fit(do.call(n4m::n4m_constructor(method), step$params),
-    X[train, , drop = FALSE], y[train])
-  selected <- fit$step_states[[1L]]
-  stopifnot(identical(selected, as.integer(n4m::n4m_selected_indices(native))),
-            length(selected) > 0L, !anyDuplicated(selected),
-            identical(unname(nirs4all:::nirs4all_transform(
-              X[validation, , drop = FALSE], fit$steps, fit$step_states)),
-              unname(X[validation, sort(selected), drop = FALSE])))
-  path <- tempfile(fileext = ".rds")
-  nirs4all_save(fit, path)
-  restored <- nirs4all_load(path)
-  stopifnot(identical(restored$step_states, fit$step_states),
-            max(abs(predict(restored, X[validation, , drop = FALSE]) -
-                    predict(fit, X[validation, , drop = FALSE]))) < 1e-12)
-  unlink(path)
-}
+if (core_available) {
+  for (method in names(cases)) {
+    step <- nirs4all_n4m_selector(method, params = cases[[method]])
+    pipeline <- nirs4all_pipeline(list(step), nirs4all_pls(1L))
+    fit <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
+    native <- n4m::n4m_estimator_fit(do.call(n4m::n4m_constructor(method), step$params),
+      X[train, , drop = FALSE], y[train])
+    selected <- fit$step_states[[1L]]
+    stopifnot(identical(selected, as.integer(n4m::n4m_selected_indices(native))),
+              length(selected) > 0L, !anyDuplicated(selected),
+              identical(unname(nirs4all:::nirs4all_transform(
+                X[validation, , drop = FALSE], fit$steps, fit$step_states)),
+                unname(X[validation, sort(selected), drop = FALSE])))
+    path <- tempfile(fileext = ".rds")
+    nirs4all_save(fit, path)
+    restored <- nirs4all_load(path)
+    stopifnot(identical(restored$step_states, fit$step_states),
+              max(abs(predict(restored, X[validation, , drop = FALSE]) -
+                      predict(fit, X[validation, , drop = FALSE]))) < 1e-12)
+    unlink(path)
+  }
 
-# IRIV documents an owner refusal for this fixture's small retained pool.
-iriv <- nirs4all_n4m_selector("selection.iriv", 2L, list(n_folds = 3L, seed = 7L))
-refused <- tryCatch(nirs4all_fit(nirs4all_pipeline(list(iriv), nirs4all_pls(1L)),
-  X[train, , drop = FALSE], y[train]), error = conditionMessage)
-stopifnot(is.character(refused), grepl("IRIV round", refused, fixed = TRUE))
+  # IRIV documents an owner refusal for this fixture's small retained pool.
+  iriv <- nirs4all_n4m_selector("selection.iriv", 2L, list(n_folds = 3L, seed = 7L))
+  refused <- tryCatch(nirs4all_fit(nirs4all_pipeline(list(iriv), nirs4all_pls(1L)),
+    X[train, , drop = FALSE], y[train]), error = conditionMessage)
+  stopifnot(is.character(refused), grepl("IRIV round", refused, fixed = TRUE))
+}
 
 # Test target leakage and branch isolation with a stochastic native selector.
 step <- nirs4all_n4m_selector("selection.random_frog",
   params = cases$selection.random_frog)
 pipeline <- nirs4all_pipeline(list(nirs4all_concat(list(
   selected = list(step), original = list(nirs4all_snv())))), nirs4all_pls(1L))
-fit <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
-changed_y <- y
-changed_y[validation] <- changed_y[validation] + 1e6
-again <- nirs4all_fit(pipeline, X[train, , drop = FALSE], changed_y[train])
-stopifnot(identical(fit$step_states, again$step_states),
-          identical(fit$step_states[[1L]]$selected[[1L]],
-                    as.integer(n4m::n4m_selected_indices(n4m::n4m_estimator_fit(
-                      do.call(n4m::n4m_constructor(step$method), step$params),
-                      X[train, , drop = FALSE], y[train])))))
+if (core_available) {
+  fit <- nirs4all_fit(pipeline, X[train, , drop = FALSE], y[train])
+  changed_y <- y
+  changed_y[validation] <- changed_y[validation] + 1e6
+  again <- nirs4all_fit(pipeline, X[train, , drop = FALSE], changed_y[train])
+  stopifnot(identical(fit$step_states, again$step_states),
+            identical(fit$step_states[[1L]]$selected[[1L]],
+                      as.integer(n4m::n4m_selected_indices(n4m::n4m_estimator_fit(
+                        do.call(n4m::n4m_constructor(step$method), step$params),
+                        X[train, , drop = FALSE], y[train])))))
+}
 
 bad <- list(
   function() nirs4all_n4m_selector("ridge"),
@@ -65,7 +71,7 @@ stopifnot(all(vapply(bad, function(f)
   inherits(try(f(), silent = TRUE), "try-error"), logical(1))))
 
 cli <- Sys.getenv("NIRS4ALL_DAGML_CLI")
-if (nzchar(cli) && file.exists(cli) &&
+if (core_available && nzchar(cli) && file.exists(cli) &&
     requireNamespace("dagml", quietly = TRUE)) {
   pipeline <- nirs4all_pipeline(list(
     nirs4all_n4m_selector("selection.wvc", 2L,

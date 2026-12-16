@@ -3,11 +3,13 @@
 # the RAW wrapper and refused in another order at hydrate. Full DAG pipelines (FIT_CV, REFIT,
 # cold PREDICT) against the C++ references are qualified in DAG-ML's evidence lanes.
 library(nirs4all)
+source(if (file.exists("helpers/core_roles.R"))
+  "helpers/core_roles.R" else "tests/helpers/core_roles.R", local = TRUE)
 required <- identical(Sys.getenv("NIRS4ALL_REQUIRE_R_ROLE_ADAPTER"), "1")
 if (.Platform$OS.type == "windows" ||
     !all(c("n4m_role_pipeline", "n4m_role_pipeline_import", "n4m_classes") %in% getNamespaceExports("n4m"))) {
   if (required) stop("The mandatory R role adapter gate requires POSIX and the native Methods role binding")
-} else {
+} else if (core_available) {
   role <- function(name) get(name, envir = asNamespace("nirs4all"))
   decode <- function(value) jsonlite::fromJSON(value, simplifyVector = FALSE)
   encode <- function(value) as.character(jsonlite::toJSON(value, auto_unbox = TRUE,

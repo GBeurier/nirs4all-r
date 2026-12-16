@@ -4,6 +4,8 @@
 # fitted pipelines wrapped in v8 envelopes, and its negative cases refused by
 # the product entry points with the native messages.
 library(nirs4all)
+source(if (file.exists("helpers/core_roles.R"))
+  "helpers/core_roles.R" else "tests/helpers/core_roles.R", local = TRUE)
 
 rp <- jsonlite::fromJSON(file.path("fixtures", "n4m_role_pipeline_negative.json"),
                          simplifyVector = TRUE, simplifyDataFrame = FALSE)
@@ -47,14 +49,16 @@ missing_step <- list(class = "n4m:models.specialized.missing_aware_nipals",
                      params = list(n_components = 1L))
 missing_recipe <- list(pipeline = list(missing_step))
 missing_native <- n4m::n4m_estimator_fit(n4m::n4m_role_pipeline(list(missing_step)), missing_x, missing_y)
-missing_fit <- nirs4all_fit_role_recipe(missing_recipe, missing_x, missing_y)
-missing_replay <- nirs4all_import_trained_pipeline(nirs4all_export_trained_pipeline(missing_fit))
-missing_refit <- nirs4all_retrain(missing_replay, missing_x, missing_y)
-for (model in list(missing_fit, missing_replay, missing_refit))
-  stopifnot(identical(nirs4all_predict(model, missing_x), predict(missing_native, missing_x)))
-infinite_x <- missing_x
-infinite_x[2L, 1L] <- Inf
-refused(nirs4all_predict(missing_fit, infinite_x), "without infinities", "infinite role input")
+if (core_available) {
+  missing_fit <- nirs4all_fit_role_recipe(missing_recipe, missing_x, missing_y)
+  missing_replay <- nirs4all_import_trained_pipeline(nirs4all_export_trained_pipeline(missing_fit))
+  missing_refit <- nirs4all_retrain(missing_replay, missing_x, missing_y)
+  for (model in list(missing_fit, missing_replay, missing_refit))
+    stopifnot(identical(nirs4all_predict(model, missing_x), predict(missing_native, missing_x)))
+  infinite_x <- missing_x
+  infinite_x[2L, 1L] <- Inf
+  refused(nirs4all_predict(missing_fit, infinite_x), "without infinities", "infinite role input")
+}
 
 # N4ME stores its writer ABI (Methods docs/abi/estimator_roles_design.md D6;
 # cpp/src/core/estimator/n4me.cpp::encode_state). Embedded N4MM does likewise
@@ -114,20 +118,26 @@ second <- jsonlite::fromJSON(nirs4all_export_trained_pipeline(reimported), simpl
 stopifnot(identical(vapply(second$states, `[[`, "", "n4me_base64"),
                     vapply(exported$states, `[[`, "", "n4me_base64")),
           max(abs(nirs4all_predict(reimported, named(rp$x_test)) - reg$predict)) <= tolerance)
-refit <- nirs4all_retrain(fitted, named(rp$x_train), rp$y_train)
-stopifnot(max(abs(nirs4all_predict(refit, named(rp$x_test)) - reg$predict)) <= tolerance)
+if (core_available) {
+  refit <- nirs4all_retrain(fitted, named(rp$x_train), rp$y_train)
+  stopifnot(max(abs(nirs4all_predict(refit, named(rp$x_test)) - reg$predict)) <= tolerance)
+}
 
 cls <- rp$classification
 classifier <- nirs4all_import_trained_pipeline(
   envelope(cls$steps, cls$states, class_names = cls$class_names))
 stopifnot(identical(classifier$classes, cls$class_names),
           identical(as.character(nirs4all_predict(classifier, named(rp$x_test))), cls$predict))
-refit <- nirs4all_retrain(classifier, named(rp$x_train), rp$labels_train)
-stopifnot(identical(as.character(nirs4all_predict(refit, rp$x_test)), cls$predict))
+if (core_available) {
+  refit <- nirs4all_retrain(classifier, named(rp$x_train), rp$labels_train)
+  stopifnot(identical(as.character(nirs4all_predict(refit, rp$x_test)), cls$predict))
+}
 
 # The negative cases are refused through the product entry points.
+stopifnot(length(rp$cases) == 10L)
 replayed <- character()
 for (case in rp$cases) {
+  if (!core_available && case$stage %in% c("create", "export", "fit")) next
   label <- case$name
   switch(case$stage,
     create = refused(nirs4all_fit_role_recipe(list(pipeline = case$steps), rp$x_train,
@@ -168,4 +178,4 @@ for (case in rp$cases) {
     stop(sprintf("unknown fixture stage %s", case$stage)))
   replayed <- c(replayed, label)
 }
-stopifnot(length(replayed) == 10L, !anyDuplicated(replayed))
+stopifnot(length(replayed) == (if (core_available) 10L else 5L), !anyDuplicated(replayed))

@@ -38,6 +38,14 @@ its runtime ABI check, not by its version. The full policy is
 [`docs/contracts/release/VERSION_CONSTRAINTS.md`](https://github.com/GBeurier/nirs4all-ecosystem/blob/main/docs/contracts/release/VERSION_CONSTRAINTS.md) in
 `nirs4all-ecosystem`.
 
+Local method declarations come directly from the installed R `n4m` engine.
+Fitting selectors (including SPA), fitting or retraining role recipes and
+running the DAG role controller require `nirs4all-core-archive` on PATH or
+via `NIRS4ALL_CORE_CLI`. For a dynamic Core build, set `N4M_LIBRARY_PATH`
+to the Methods shared library. Package checks report skipped Core operations
+when the CLI is absent. CI installs the published CLI and requires the role
+checks with `NIRS4ALL_REQUIRE_R_ROLE_ADAPTER=1`.
+
 The public native API now includes `nirs4all_run`, workflow prediction/export/
 reload/retraining, result views and experiment persistence, resumable tuning,
 split-conformal calibration and frozen robustness audits. These workflows use

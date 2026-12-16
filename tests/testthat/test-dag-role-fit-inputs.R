@@ -1,3 +1,5 @@
+source(test_path("..", "helpers", "core_roles.R"), local = TRUE)
+
 role_fixture <- function() {
   ids <- paste0("sample:", 1:24)
   X <- outer(seq_along(ids), 1:6, function(i, j) sin(i * j / 11) + cos(i / 9 + j / 3))
@@ -30,6 +32,7 @@ role_cv <- function(fixture, sources, steps, views, fit_inputs = list(), influen
 
 test_that("scheduled weights are projected by ID and reach the Methods fit", {
   skip_on_os("windows")
+  skip_if_not(core_available, "Core role execution requires nirs4all-core-archive")
   f <- role_fixture()
   order <- rev(seq_along(f$ids))
   source <- list(X = f$X[order, ], sample_ids = f$ids[order])
@@ -60,6 +63,7 @@ test_that("scheduled weights are projected by ID and reach the Methods fit", {
 
 test_that("spectral coordinates and block widths follow the selected columns", {
   skip_on_os("windows")
+  skip_if_not(core_available, "Core role execution requires nirs4all-core-archive")
   f <- role_fixture()
   columns <- c(1L, 3L, 5L, 6L)
   source <- list(X = f$X, sample_ids = f$ids)
@@ -99,6 +103,7 @@ test_that("spectral coordinates and block widths follow the selected columns", {
 
 test_that("Core resolves shuffled operands only on the scheduled view", {
   skip_on_os("windows")
+  skip_if_not(core_available, "Core role execution requires nirs4all-core-archive")
   f <- role_fixture()
   ids <- f$ids
   source <- list(X = f$X, sample_ids = ids)

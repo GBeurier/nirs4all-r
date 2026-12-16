@@ -1,6 +1,8 @@
 # Genuine Methods numerics and published process frames. Native DAG scheduling,
 # signatures and cross-language five-model qualification live in DAG-ML's gate.
 library(nirs4all)
+source(if (file.exists("helpers/core_roles.R"))
+  "helpers/core_roles.R" else "tests/helpers/core_roles.R", local = TRUE)
 required <- identical(Sys.getenv("NIRS4ALL_REQUIRE_R_ROLE_ADAPTER"), "1")
 if (.Platform$OS.type == "windows") {
   refusal <- tryCatch(nirs4all_dag_role_adapter(list(), list(), list(), list()),
@@ -10,7 +12,7 @@ if (.Platform$OS.type == "windows") {
   if (required) stop("The mandatory positive R role adapter gate requires a POSIX platform")
 } else if (!all(c("n4m_role_pipeline", "n4m_role_pipeline_import") %in% getNamespaceExports("n4m"))) {
   if (required) stop("The mandatory R role adapter gate requires the native Methods role binding")
-} else {
+} else if (core_available) {
   role <- function(name) get(name, envir = asNamespace("nirs4all"))
   decode <- function(value) jsonlite::fromJSON(value, simplifyVector = FALSE)
   encode <- function(value) as.character(jsonlite::toJSON(value, auto_unbox = TRUE,
