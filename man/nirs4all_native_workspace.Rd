@@ -9,10 +9,14 @@ nirs4all_native_workspace(path, operation, fields = list(), read_only = FALSE,
 \arguments{
   \item{path}{Local project directory. Creation requires a new path.}
   \item{operation}{One of \code{create}, \code{save_recipe}, \code{register},
-    \code{append}, \code{list}, \code{query} or \code{predict}.}
+    \code{append}, \code{list}, \code{query}, \code{predict}, \code{backup}
+    or \code{export_state}.}
   \item{fields}{Named list of operation fields. For append supply
     \code{run_id}, \code{recipe_id} and \code{artifact}, the path to a
-    \code{nirs4all_native_multimodal_export} file.}
+    \code{nirs4all_native_multimodal_export} file. For backup supply
+    \code{destination}, a new directory outside the project. Use
+    \code{export_state} with an \code{artifact_id} and a new file as
+    \code{destination} to extract opaque host bytes without decoding.}
   \item{read_only}{Refuse changes to the catalog.}
   \item{methods_library}{Local Methods library for explicit prediction.}
   \item{cli}{Core executable providing the native workspace v1 command.}
