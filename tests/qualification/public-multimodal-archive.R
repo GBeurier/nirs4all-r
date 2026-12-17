@@ -4,7 +4,7 @@ fixture <- args[[1L]]; core_cli <- args[[2L]]; dag_cli <- args[[3L]]
 adapter_options <- list()
 if (length(args) == 4L) {
   source_root <- args[[4L]]
-  for (file in c("trained_roles.R", "core_archive.R", "dataset_multimodal.R", "multimodal_archive.R"))
+  for (file in c("adapter_launcher.R", "trained_roles.R", "core_archive.R", "dataset_multimodal.R", "multimodal_archive.R"))
     source(file.path(source_root, "R", file))
   adapter_options$adapter_script <- file.path(source_root,"inst/adapters/nirs4all_core_multimodal_adapter.R")
 } else {

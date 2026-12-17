@@ -304,11 +304,8 @@ nirs4all_core_multimodal_adapter <- function(sources, operators, node_params,
     trusted_manifest = trusted_manifest, audit_path = file.path(workdir, "lifecycle.jsonl"))
   config_path <- .nirs4all_core_contract(config, file.path(workdir, "config.json"), "native adapter config")
   script <- system.file("adapters", "nirs4all_core_multimodal_adapter.R", package = "nirs4all", mustWork = TRUE)
-  rscript <- .nirs4all_core_path(file.path(R.home("bin"), "Rscript"), "Rscript", executable = TRUE)
   adapter <- file.path(workdir, "run-r-core-multimodal-adapter")
-  writeLines(c("#!/bin/sh", paste0("export DAGML_METHODS_MULTIMODAL_CONFIG=", shQuote(config_path)),
-    paste0("exec ", shQuote(rscript), " ", shQuote(script), " \"$@\"")), adapter)
-  Sys.chmod(adapter, "0755")
+  .nirs4all_write_adapter(adapter, script, c(DAGML_METHODS_MULTIMODAL_CONFIG = config_path))
   list(adapter = adapter, manifest = controller_manifest, trusted_manifest = trusted_manifest,
        workdir = workdir, audit_path = config$audit_path, allow_fit = FALSE)
 }

@@ -311,12 +311,8 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
   config_path <- file.path(workdir, "config.rds")
   saveRDS(config, config_path)
   source <- system.file("adapters", "nirs4all_role_adapter.R", package = "nirs4all", mustWork = TRUE)
-  rscript <- file.path(R.home("bin"), "Rscript")
-  .nirs4all_role_require(file.exists(rscript), "Rscript executable is unavailable")
   adapter <- file.path(workdir, "run-r-role-adapter")
-  writeLines(c("#!/bin/sh", paste("export NIRS4ALL_DAG_ROLE_CONFIG=", shQuote(config_path), sep = ""),
-    paste0("exec ", shQuote(rscript), " ", shQuote(source), " \"$@\"")), adapter)
-  Sys.chmod(adapter, "0755")
+  .nirs4all_write_adapter(adapter, source, c(NIRS4ALL_DAG_ROLE_CONFIG = config_path))
   list(adapter = adapter, manifest = controller_manifest, workdir = workdir,
     audit_path = config$audit_path)
 }

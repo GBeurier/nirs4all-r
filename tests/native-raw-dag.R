@@ -98,24 +98,43 @@ if (available) {
                            handle = list(handle = 2000000001L, kind = "model",
                              owner_controller = "controller:nirs4all-r"))),
           list(type = "close", schema_version = 1L))
+        # A changed state must fail the digest check before the model decoder.
+        wrong <- frames[[2L]]
+        wrong$task$payload[[1L]] <- (wrong$task$payload[[1L]] + 1L) %% 256L
+        frames <- append(frames, list(wrong), after = 1L)
         frame_file <- tempfile(fileext = ".jsonl")
         writeLines(vapply(frames, function(frame)
           as.character(jsonlite::toJSON(frame, auto_unbox = TRUE)), ""), frame_file)
         on.exit(unlink(frame_file), add = TRUE)
+        profile <- tempfile("worker-profile-")
+        marker <- tempfile("startup-ran-")
+        writeLines("invisible(file.create(Sys.getenv('N4A_TEST_STARTUP_MARKER')))", profile)
+        previous <- Sys.getenv(c("R_PROFILE_USER", "N4A_TEST_STARTUP_MARKER"), unset = NA)
+        on.exit({
+          unlink(c(profile, marker))
+          for (key in names(previous)) {
+            if (is.na(previous[[key]])) Sys.unsetenv(key)
+            else do.call(Sys.setenv, as.list(previous[key]))
+          }
+        }, add = TRUE)
+        Sys.setenv(R_PROFILE_USER = profile, N4A_TEST_STARTUP_MARKER = marker)
         output <- suppressWarnings(system2(adapter, "--jsonl", stdin = frame_file,
                                             stdout = TRUE, stderr = TRUE))
         status <- attr(output, "status")
         if (!is.null(status) && status != 0L)
           stop("R portable bridge failed: ", paste(output, collapse = "\n"))
         replies <- lapply(output, jsonlite::fromJSON, simplifyVector = FALSE)
-        if (length(replies) != 4L)
+        stopifnot(!file.exists(marker))
+        if (length(replies) != 5L)
           stop("unexpected R portable bridge replies: ",
                paste(output, collapse = "\n"))
-        stopifnot(
-                  identical(replies[[2L]]$type, "portable_artifact"),
-                  identical(replies[[2L]]$result$operation,
-                            "hydrated_artifact_payload"),
+        stopifnot(identical(replies[[2L]]$type, "error"),
+                  identical(replies[[2L]]$error$message,
+                            "native artifact hydration content mismatch"),
+                  identical(replies[[3L]]$type, "portable_artifact"),
                   identical(replies[[3L]]$result$operation,
+                            "hydrated_artifact_payload"),
+                  identical(replies[[4L]]$result$operation,
                             "released_hydrated_artifact_payload"))
       }
       probe_bridge()

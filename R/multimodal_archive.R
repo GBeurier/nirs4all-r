@@ -20,11 +20,9 @@ nirs4all_multimodal_archive_predict <- function(path, dataset,
     .nirs4all_core_entrypoint(archive$entrypoint), "--input", input, "--output", prepared_path, "--workdir", native_dir), workdir)
   prepared <- jsonlite::fromJSON(prepared_path, simplifyVector = FALSE)
   adapter_script <- .nirs4all_core_path(adapter_script, "Installed raw R adapter")
-  rscript <- .nirs4all_core_path(file.path(R.home("bin"), "Rscript"), "Rscript", executable = TRUE)
   adapter <- file.path(workdir, "run-r-adapter")
-  writeLines(c("#!/bin/sh", paste0("export DAGML_METHODS_MULTIMODAL_CONFIG=", shQuote(file.path(native_dir, "config.json"))),
-    paste0("exec ", shQuote(rscript), " ", shQuote(adapter_script), " \"$@\"")), adapter)
-  Sys.chmod(adapter, "0755")
+  .nirs4all_write_adapter(adapter, adapter_script,
+    c(DAGML_METHODS_MULTIMODAL_CONFIG = file.path(native_dir, "config.json")))
   outcome <- nirs4all_core_archive_predict(archive, file.path(native_dir, "request.json"),
     file.path(native_dir, "envelopes.json"), adapter,
     file.path(native_dir, "trusted-controllers.json"), dag_cli, file.path(workdir, "replay"))

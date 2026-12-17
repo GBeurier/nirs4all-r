@@ -398,6 +398,14 @@ outcome$fit_cv_result_count
 outcome$replay_prediction_blocks
 ```
 
+Generated DAG and archive adapter launchers use the current R installation
+with `--vanilla` and the creating session's library search order. Configure
+trusted libraries before creating an adapter. Changes to `R_LIBS`,
+`R_LIBS_USER`, `R_LIBS_SITE`, startup profiles or environment files at
+invocation do not select a different package library. Launchers contain
+machine-local paths. Recreate them after moving installations. This assumes
+a trusted creating session and unchanged installed packages.
+
 For classification, use factor or character labels with the native
 `nirs4all_sparse_pls_da()` controller, the optional `ranger` probability
 forest, a `parsnip` classification specification with

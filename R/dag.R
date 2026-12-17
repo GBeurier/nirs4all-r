@@ -386,21 +386,9 @@ nirs4all_dag_cv_refit_predict <- function(
   dir.create(artifact_dir)
   adapter_source <- system.file("adapters", "nirs4all_dag_adapter.R",
                                 package = "nirs4all", mustWork = TRUE)
-  rscript <- file.path(R.home("bin"), if (.Platform$OS.type == "windows")
-    "Rscript.exe" else "Rscript")
-  if (!file.exists(rscript)) stop("Rscript executable is unavailable", call. = FALSE)
   adapter <- file.path(workdir, if (.Platform$OS.type == "windows")
     "run-r-adapter.cmd" else "run-r-adapter")
-  if (.Platform$OS.type == "windows") {
-    writeLines(c("@echo off",
-                 paste0(shQuote(rscript, type = "cmd"), " ",
-                        shQuote(adapter_source, type = "cmd"), " %*")), adapter)
-  } else {
-    writeLines(c("#!/bin/sh",
-                 paste0("exec ", shQuote(rscript), " ",
-                        shQuote(adapter_source), " \"$@\"")), adapter)
-    Sys.chmod(adapter, "0755")
-  }
+  .nirs4all_write_adapter(adapter, adapter_source)
   description <- suppressWarnings(system2(adapter, "--describe",
                                            stdout = TRUE, stderr = TRUE))
   description_status <- attr(description, "status")
