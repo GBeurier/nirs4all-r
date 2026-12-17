@@ -9,14 +9,15 @@ nirs4all_native_workspace(path, operation, fields = list(), read_only = FALSE,
 \arguments{
   \item{path}{Local project directory. Creation requires a new path.}
   \item{operation}{One of \code{create}, \code{save_recipe}, \code{register},
-    \code{append}, \code{list}, \code{query}, \code{predict}, \code{backup}, \code{export_run}
+    \code{append}, \code{import_experiment}, \code{list}, \code{query}, \code{predict}, \code{backup}, \code{export_run}
     or \code{export_state}.}
   \item{fields}{Named list of operation fields. For append supply
     \code{run_id}, \code{recipe_id} and \code{artifact}, the path to a
     \code{nirs4all_native_multimodal_export} file. For backup supply
     \code{destination}, a new directory outside the project. For
-    \code{export_run} supply the \code{run_id} and a new file as
-    \code{destination}. Use
+    \code{import_experiment} set \code{artifact} to a closed experiment
+    directory. For \code{export_run} supply the \code{run_id} and a new
+    file (multimodal) or directory (experiment) as \code{destination}. Use
     \code{export_state} with an \code{artifact_id} and a new file as
     \code{destination} to extract opaque host bytes without decoding.}
   \item{read_only}{Refuse changes to the catalog.}
