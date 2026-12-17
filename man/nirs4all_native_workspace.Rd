@@ -17,7 +17,11 @@ nirs4all_native_workspace(path, operation, fields = list(), read_only = FALSE,
     \code{destination}, a new directory outside the project. For
     \code{import_experiment} set \code{artifact} to a closed experiment
     directory. For \code{export_run} supply the \code{run_id} and a new
-    file (multimodal) or directory (experiment) as \code{destination}. Use
+    file (multimodal) or directory (experiment) as \code{destination}.
+    If the run has both a results-only and a model-bearing experiment,
+    set \code{experiment_sha256} to the chosen \code{sha256} from
+    \code{runs} or \code{experiment_variants} in the list result. Check
+    \code{model_retained} before sharing the export. Use
     \code{export_state} with an \code{artifact_id} and a new file as
     \code{destination} to extract opaque host bytes without decoding.}
   \item{read_only}{Refuse changes to the catalog.}
