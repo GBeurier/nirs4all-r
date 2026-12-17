@@ -38,6 +38,12 @@ its runtime ABI check, not by its version. The full policy is
 [`docs/contracts/release/VERSION_CONSTRAINTS.md`](https://github.com/GBeurier/nirs4all-ecosystem/blob/main/docs/contracts/release/VERSION_CONSTRAINTS.md) in
 `nirs4all-ecosystem`.
 
+The experimental native project command is independent of SDK snapshots.
+Use a matching Core CLI with the native workspace v1 command and call
+`nirs4all_native_workspace(path, "list", read_only = TRUE)` to inspect
+a project. The installed cross-language journey and operation fields are
+documented in the [Core guide](https://github.com/GBeurier/nirs4all-core/blob/main/docs/native_workspace.md).
+
 Local method declarations come directly from the installed R `n4m` engine.
 Fitting selectors (including SPA), fitting or retraining role recipes and
 running the DAG role controller require `nirs4all-core-archive` on PATH or
