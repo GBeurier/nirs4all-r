@@ -16,6 +16,22 @@ if (nzchar(fixture)) {
     traced <- TRUE
     on.exit(if (traced) untrace("n4m_fit", where = asNamespace("n4m")), add = TRUE)
     check(stats::predict(model, data))
+    record <- nirs4all_multimodal_export(model)
+    loaded <- nirs4all_multimodal_load(record)
+    on.exit(n4m::n4m_close(loaded$native), add = TRUE)
+    check(stats::predict(loaded, data))
+    refused <- function(value) {
+      error <- tryCatch(nirs4all_multimodal_load(value), error = identity)
+      stopifnot(inherits(error, "error"), grepl("Invalid multimodal predictor", conditionMessage(error)))
+    }
+    invalid <- record
+    invalid$state <- list(record$state)
+    refused(invalid)
+    invalid <- record
+    invalid$target_names <- list(record$target_names)
+    refused(invalid)
+    invalid$target_names <- "  "
+    refused(invalid)
     wrong <- data$record
     wrong$dataset$sources[[1L]]$axis_units$wavelength <- "cm-1"
     stopifnot(inherits(try(stats::predict(model, wrong), silent = TRUE), "try-error"))

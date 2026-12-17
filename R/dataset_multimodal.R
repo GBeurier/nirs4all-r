@@ -89,13 +89,36 @@ nirs4all_multimodal_export <- function(object, path = NULL) {
 #' @export
 nirs4all_multimodal_load <- function(value, core_cli = Sys.which("nirs4all-core-archive")) {
   core_cli <- .nirs4all_native_cli(core_cli)
-  record <- if (is.character(value) && length(value) == 1L) jsonlite::fromJSON(value, simplifyVector = FALSE) else value
+  wire <- is.character(value) && length(value) == 1L
+  if (wire) {
+    text <- if (file.exists(value)) paste(readLines(value, warn = FALSE, encoding = "UTF-8"),
+      collapse = "\n") else value
+    .nirs4all_workflow_native_call("multimodal-predictor-check", list(),
+      .nirs4all_pipeline_record(text), core_cli)
+    record <- jsonlite::parse_json(text, simplifyVector = FALSE)
+  } else {
+    record <- value
+  }
   keys <- c("schema", "schema_version", "recipe", "source_schemas", "state", "target_names")
-  state <- unlist(record$state, use.names = FALSE); targets <- unlist(record$target_names, use.names = FALSE)
+  invalid <- function() stop("Invalid multimodal predictor envelope", call. = FALSE)
   if (!is.list(record) || !identical(sort(names(record)), sort(keys)) ||
-      !identical(record$schema, "nirs4all.multimodal-predictor.v1") || !identical(record$schema_version, 1L) ||
-      !is.numeric(state) || !length(state) || length(state) > 67108864L || any(!is.finite(state) | state != floor(state) | state < 0 | state > 255) ||
-      !is.character(targets) || length(targets) != 1L || !nzchar(targets)) stop("Invalid multimodal predictor envelope", call. = FALSE)
+      !identical(record$schema, "nirs4all.multimodal-predictor.v1") ||
+      !identical(record$schema_version, 1L)) invalid()
+  # Preserve in-memory vectors and the lists produced by the R exporter.
+  state <- record$state
+  targets <- record$target_names
+  if (!wire && is.list(state) && (any(nzchar(names(state))) ||
+      !all(vapply(state, function(b) is.numeric(b) && length(b) == 1L, logical(1))))) invalid()
+  if (is.list(targets)) {
+    if (length(targets) != 1L || !is.null(names(targets))) invalid()
+    targets <- targets[[1L]]
+  }
+  if (!is.null(dim(state)) || !is.null(dim(targets))) invalid()
+  state <- unlist(state, use.names = FALSE)
+  if (!is.numeric(state) || !length(state) || length(state) > 67108864L ||
+      any(!is.finite(state) | state != floor(state) | state < 0 | state > 255) ||
+      !is.character(targets) || length(targets) != 1L || is.na(targets) ||
+      !nzchar(trimws(targets, whitespace = "[\\h\\v]"))) invalid()
   native <- n4m::n4m_multimodal_pipeline_from_state(as.raw(state), record$recipe, record$source_schemas)
   .nirs4all_mm_predictor(native, record$recipe, record$source_schemas, targets, core_cli)
 }
