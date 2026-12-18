@@ -20,7 +20,9 @@ nirs4all_import_workspace(archive, destination, python = Sys.getenv("NIRS4ALL_WO
 nirs4all_workspace_close(object)
 }
 \arguments{
-\item{directory}{Existing validated workspace directory.}
+\item{directory}{Portable SDK snapshot directory containing the
+\code{workspace.json} index and native sessions. Restoring a Store v5
+with \code{restore_sdk_v5} does not create this index.}
 \item{python}{Python executable providing nirs4all-core, the full nirs4all SDK and the native runtime.}
 \item{object}{Open workspace or, for close, a workspace session.}
 \item{run_id}{Native run identifier returned by the workspace.}
@@ -32,3 +34,5 @@ nirs4all_workspace_close(object)
 }
 \value{Open and import return a closeable workspace environment. Session returns a closeable session environment. Runs and predictions return SDK records; predict returns native predictions and sample identity. Export returns the archive path. Close invisibly returns NULL.}
 \details{Requires processx and jsonlite. Each operation uses argv to invoke the public Python workspace JSON CLI and closes SDK resources before returning. Closing a workspace also closes its child sessions. The workspace contains native models portable across qualified runtimes; arbitrary foreign host model weights and legacy DuckDB migration are outside this profile.}
+\seealso{\code{\link{nirs4all_native_workspace}} for Core project history
+and copying a closed SDK Store v5 without Python.}

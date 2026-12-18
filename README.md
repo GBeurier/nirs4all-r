@@ -6,12 +6,30 @@ License: `CeCILL-2.1 OR AGPL-3.0-or-later` (your choice; R: `CeCILL-2.1 | AGPL (
 with an optional commercial license (<nirs4all-admin@cirad.fr>); see `LICENSING.md`
 and `THIRD_PARTY_NOTICES.md`. R-universe builds this package from `nirs4all-r`.
 Version 0.10.0 targets the R `n4m` 1.10 series (required lower bound 1.10.0),
-DAG-ML 0.11, DAG-ML-Data 0.3 and Core 0.9. Install from
-<https://gbeurier.r-universe.dev> once the owner cohort is available for your
-platform; the package has not been submitted to CRAN. The earlier qualified
-cohorts remain historical evidence. See [`NEWS.md`](NEWS.md) for the numerical
-changes, profiles and their limits. Current-cohort qualification is pending
-owner-package availability and executed package/native checks.
+DAG-ML 0.11, DAG-ML-Data 0.3 and Core 0.9. The package has not been
+submitted to CRAN. See [`NEWS.md`](NEWS.md) for the numerical changes,
+profiles and their limits.
+
+## Get started
+
+Once the 0.10 series and its dependencies are available for your platform
+on [R-universe](https://gbeurier.r-universe.dev), install the R package and
+check which upstream packages this R session can load.
+
+```r
+install.packages("nirs4all", repos = c(
+  "https://gbeurier.r-universe.dev", "https://cloud.r-project.org"))
+library(nirs4all)
+packageVersion("nirs4all")
+nirs4all_upstreams()
+```
+
+Upgrading from 0.9? Check the separate [Core executable and workspace
+commands](docs/README.md#find-core-and-inspect-a-project) before opening a
+project. See [SDK Store v5](docs/README.md#copy-an-sdk-store-v5) to compare
+a closed history and [mixed R roles](docs/README.md#prepare-a-mixed-r-role)
+to prepare a worker. For regression DAG adapters, REFIT now returns
+full-training truth and a distinct test block when an external view is present.
 
 ## Version constraints
 
@@ -23,10 +41,10 @@ change, renamed ids, changed numerical results). Dependencies on packages from
 other nirs4all repositories accept every patch of one tested minor series. R
 can express an upper bound only by repeating a package entry, so `DESCRIPTION`
 declares lower bounds only (`n4m (>= 1.10.0)`, `dagml (>= 0.11.0)`,
-`dagmldata (>= 0.3.0)`, `nirs4allio (>= 0.2.0)`) and each bound names the start
-of the selected series; moving to a new minor series requires explicit
-qualification and a consumer decision
-recorded in `NEWS.md`. The exact cohort an installation receives comes from the
+`dagmldata (>= 0.3.0)`, `nirs4allio (>= 0.2.0)`). These installation floors
+alone do not establish which optional packages were tested together.
+Moving to a new minor series requires explicit qualification and a consumer
+decision recorded in `NEWS.md`. The exact cohort an installation receives comes from the
 R-universe build and the release order. Core CLI and Python Core target the
 0.9 series. The optional DAG CLI targets 0.11. Optional Python snapshot
 access targets the full SDK 1.8 series (`>=1.8.0`). Local R fit and

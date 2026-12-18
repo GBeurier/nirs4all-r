@@ -62,6 +62,9 @@ Preparation returns a list with \code{resolution_sha256}, \code{installation},
 \code{inventory} and \code{reused}. The \code{native_json} attribute
 preserves the original JSON. The installation includes local paths.
 }
+\seealso{\code{\link{nirs4all_bind_training_runtimes}},
+\code{\link{nirs4all_prepare_mixed_role}},
+\code{\link{nirs4all_restore_runtimes}}}
 \examples{
 \dontrun{
 requirements <- list(
@@ -73,8 +76,10 @@ candidate <- nirs4all_resolve_r_runtime(requirements, "r-distribution")
 candidate$packages
 
 # After reviewing and approving the lock
-lock <- paste(readLines("trusted-r-lock.json"), collapse = "\n")
-receipt <- nirs4all_prepare_r_runtime(lock, "private-cache", "r-distribution")
+lock <- paste(readLines("trusted-r-lock.json", warn = FALSE), collapse = "\n")
+cache <- tempfile("private-cache-")
+stopifnot(dir.create(cache, mode = "0700"))
+receipt <- nirs4all_prepare_r_runtime(lock, cache, "r-distribution")
 receipt$inventory$lock_sha256
 }
 }

@@ -42,12 +42,16 @@ entirely. Only training enables fitting.
 An installed host can pass a JSON request over standard input to
 \code{Rscript --vanilla} using the expression below and two trailing
 arguments, the private parent directory and the phase. The generated
-launcher uses this R installation and library order. Supply its approved
-runtime environment again at dispatch, including any required dynamic
-library paths. Only run locally generated launchers and configurations.
+launcher uses this R installation and library order. Preparation uses the
+installed \code{n4m} manifest. At dispatch, supply the worker with the
+Core executable via \code{NIRS4ALL_CORE_CLI} or \code{PATH} and, for
+dynamic builds, the Methods shared library via \code{N4M_LIBRARY_PATH}.
+Only run locally generated launchers and configurations.
 }
 \value{The adapter descriptor with \code{adapter}, \code{manifest},
 \code{workdir} and \code{audit_path}. The executable path is absolute.}
+\seealso{\code{\link{nirs4all_prepare_r_runtime}},
+\code{\link{nirs4all_bind_training_runtimes}}}
 \examples{
 \dontrun{
 args <- commandArgs(trailingOnly = TRUE)
