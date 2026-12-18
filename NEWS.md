@@ -11,7 +11,9 @@
   meta-model fits. Prediction on a loaded model needs no targets.
 - Use `nirs4all_prepare_mixed_role()` to prepare a trusted numeric R role
   for training or replay. Supply sample IDs and an explicit wavelength
-  axis. Replay refuses targets.
+  axis. Replay refuses targets. A named regression controller binds one
+  matching model node to a separately approved R installation. Its name
+  stays attached to artifacts, handles and lineage during replay.
 - Discover the installed Core commands with
   `nirs4all_native_workspace_capabilities()`. Use
   `nirs4all_native_workspace()` for project operations, including

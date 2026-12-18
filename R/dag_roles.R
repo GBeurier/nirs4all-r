@@ -181,8 +181,9 @@
 #'   operators, using `n4m:<method-id>` or `N4mRolePipeline` recipes.
 #' @param controller_manifest Native DAG-ML model controller manifest.
 #' @param trusted_manifest Independently trusted current installed manifest;
-#'   must equal `controller_manifest`. Both use controller:methods.r.regression
-#'   version 1.0.0. Trust cannot be inferred from a package or its hashes.
+#'   must equal `controller_manifest`. Use controller:methods.r.regression
+#'   version 1.0.0. An optional :name suffix binds a separate regression
+#'   worker to model:r:name. Trust cannot be inferred from a package or its hashes.
 #' @param targets Optional list with finite numeric `values` and unique
 #'   `sample_ids`; values is a vector or samples-by-targets matrix.
 #' @param target_names Unique ordered response names, default `"y"`.
@@ -293,8 +294,18 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
   .nirs4all_role_require(is.list(controller_manifest) && is.list(trusted_manifest) &&
     .nirs4all_role_equal(controller_manifest, trusted_manifest),
     "The signed controller manifest differs from the independently trusted current manifest")
-  .nirs4all_role_require(identical(controller_manifest$controller_id, .nirs4all_role_id) &&
-    identical(controller_manifest$controller_version, .nirs4all_role_version) &&
+  controller_id <- controller_manifest[["controller_id"]]
+  if (!identical(controller_id, .nirs4all_role_id)) {
+    prefix <- paste0(.nirs4all_role_id, ":")
+    .nirs4all_role_require(is.character(controller_id) && length(controller_id) == 1L &&
+      !is.na(controller_id) && startsWith(controller_id, prefix),
+      "The current Methods R model manifest identity is invalid")
+    name <- substring(controller_id, nchar(prefix) + 1L)
+    .nirs4all_role_require(grepl("^[a-z][a-z0-9_]*\\z", name, perl = TRUE) &&
+      identical(names(operators), paste0("model:r:", name)) && is.null(classification),
+      "A named R regression controller requires one matching model:r:<name> node")
+  }
+  .nirs4all_role_require(identical(controller_manifest$controller_version, .nirs4all_role_version) &&
     identical(controller_manifest$operator_kind, "model") &&
     "consumes_oof_predictions" %in% unlist(controller_manifest$capabilities),
     "The current Methods R model manifest identity or OOF capability is invalid")
@@ -320,6 +331,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
 .nirs4all_role_controller <- function(config) {
   .nirs4all_role_require(.nirs4all_role_equal(config$manifest, config$trusted_manifest),
     "Methods R current trust mismatch")
+  controller_id <- config$manifest[["controller_id"]]
   models <- new.env(parent = emptyenv())
   released <- new.env(parent = emptyenv())
   artifacts <- new.env(parent = emptyenv())
@@ -513,7 +525,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
           if (is.null(task$variant_id)) "base" else task$variant_id,
           if (is.null(task$fold_id)) "full" else task$fold_id, sep = ":"),
         run_id = task$run_id, node_id = node$node_id, phase = task$phase,
-        controller_id = .nirs4all_role_id, controller_version = .nirs4all_role_version,
+        controller_id = controller_id, controller_version = .nirs4all_role_version,
         variant_id = task$variant_id, fold_id = task$fold_id,
         branch_path = if (is.null(task$branch_path)) list() else task$branch_path,
         input_lineage = list(), artifact_refs = refs, params_fingerprint = node$params_fingerprint,
@@ -535,7 +547,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
   check_artifact <- function(artifact, payload) {
     fingerprint <- hash(payload)
     .nirs4all_role_require(is.list(artifact) &&
-      identical(artifact$controller_id, .nirs4all_role_id) &&
+      identical(artifact$controller_id, controller_id) &&
       identical(artifact$backend, "raw") && identical(artifact$kind, "methods_role_pipeline") &&
       identical(artifact$plugin, .nirs4all_role_plugin) &&
       identical(artifact$plugin_version, .nirs4all_role_version) &&
@@ -549,7 +561,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     .nirs4all_role_require(next_handle < .Machine$integer.max, "Methods R handle space exhausted")
     next_handle <<- next_handle + 1L
     assign(as.character(next_handle), entry, envir = models)
-    list(handle = next_handle, kind = "model", owner_controller = .nirs4all_role_id)
+    list(handle = next_handle, kind = "model", owner_controller = controller_id)
   }
   portable <- function(task) {
     .nirs4all_role_require(identical(task$schema_version, 1L), "Unsupported portable bridge schema")
@@ -562,7 +574,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     if (identical(task$operation, "release_hydrated_artifact_payload")) {
       handle <- task$handle
       key <- as.character(handle$handle)
-      .nirs4all_role_require(identical(handle$owner_controller, .nirs4all_role_id) &&
+      .nirs4all_role_require(identical(handle$owner_controller, controller_id) &&
         identical(handle$kind, "model") && (exists(key, envir = models, inherits = FALSE) ||
           (closed && exists(key, envir = released, inherits = FALSE))),
         "Unknown or foreign hydrated Methods handle")
@@ -577,7 +589,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     }
     .nirs4all_role_require(identical(task$operation, "hydrate_artifact_payload"), "Unsupported portable operation")
     request <- task$request
-    .nirs4all_role_require(identical(request$controller_id, .nirs4all_role_id) &&
+    .nirs4all_role_require(identical(request$controller_id, controller_id) &&
       request$node_id %in% names(config$operators), "Portable Methods controller or node mismatch")
     bytes <- task$payload
     .nirs4all_role_require(is.list(bytes) && length(bytes) > 0L &&
@@ -632,7 +644,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     if (!is.null(task$operation)) return(portable(task))
     node <- task$node_plan
     .nirs4all_role_require(identical(node$kind, "model") &&
-      identical(node$controller_id, .nirs4all_role_id) &&
+      identical(node$controller_id, controller_id) &&
       identical(node$controller_version, .nirs4all_role_version) &&
       node$node_id %in% names(config$operators), "Methods R current controller or node mismatch")
     .nirs4all_role_require(task$phase %in% c("FIT_CV", "REFIT", "PREDICT"), "Unsupported Methods phase")
@@ -650,7 +662,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
       .nirs4all_role_require(length(inputs) == 1L, "PREDICT requires one attested model artifact")
       key <- names(inputs)[[1L]]
       handle <- task$input_handles[[key]]
-      .nirs4all_role_require(identical(handle$owner_controller, .nirs4all_role_id) &&
+      .nirs4all_role_require(identical(handle$owner_controller, controller_id) &&
         identical(handle$kind, "model") && exists(as.character(handle$handle), envir = models, inherits = FALSE),
         "PREDICT model handle owner or kind mismatch")
       entry <- get(as.character(handle$handle), envir = models, inherits = FALSE)
@@ -658,7 +670,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
       .nirs4all_role_require(identical(entry$node_id, node$node_id) &&
         identical(entry$params_fingerprint, node$params_fingerprint) &&
         identical(input$params_fingerprint, node$params_fingerprint) &&
-        identical(input$node_id, node$node_id) && identical(input$controller_id, .nirs4all_role_id) &&
+        identical(input$node_id, node$node_id) && identical(input$controller_id, controller_id) &&
         .nirs4all_role_equal(input$artifact, entry$artifact) &&
         .nirs4all_role_equal(entry$steps, expected_steps), "PREDICT model binding or current recipe mismatch")
       block <- if (meta) predictions(task, "predict") else features(task, "predict")
@@ -719,7 +731,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     artifact_id <- paste("artifact:methods", task$run_id, node$node_id,
       if (is.null(task$variant_id)) "base" else task$variant_id, "refit", sep = ":")
     .nirs4all_role_require(!exists(artifact_id, envir = artifacts, inherits = FALSE), "Duplicate Methods REFIT artifact")
-    ref <- list(id = artifact_id, kind = "methods_role_pipeline", controller_id = .nirs4all_role_id,
+    ref <- list(id = artifact_id, kind = "methods_role_pipeline", controller_id = controller_id,
       backend = "raw", uri = paste0("artifacts/", fingerprint, ".json"), content_fingerprint = fingerprint,
       size_bytes = length(payload), plugin = .nirs4all_role_plugin, plugin_version = .nirs4all_role_version)
     out <- result(task, valid, model, list(ref), fit_ids = train$sample_ids, external = external)

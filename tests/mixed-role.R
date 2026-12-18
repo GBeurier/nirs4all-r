@@ -54,4 +54,26 @@ if (.Platform$OS.type == "unix") local({
   bad <- payload
   bad$target_names <- c("protein", "moisture")
   refused(bad, "Target width")
+
+  named <- function(name) {
+    value <- payload
+    id <- paste0(manifest$controller_id, ":", name)
+    value$signed$controller_id <- value$trusted$controller_id <- id
+    names(value$operators) <- paste0("model:r:", name)
+    value
+  }
+  value <- named("batch_2")
+  second <- nirs4all_prepare_mixed_role(value, file.path(root, "second"), "training")
+  stopifnot(identical(second$manifest, value$trusted))
+  for (name in c("", "R", "x/y", "x:y", "a\n", "../other"))
+    refused(named(name), "named R")
+  bad <- value
+  bad$trusted <- manifest
+  refused(bad, "independently trusted")
+  bad <- value
+  names(bad$operators) <- "model:r:other"
+  refused(bad, "named R")
+  bad <- value
+  bad$operators$extra <- payload$operators$model
+  refused(bad, "named R")
 })

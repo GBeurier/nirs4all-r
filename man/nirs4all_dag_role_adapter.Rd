@@ -17,7 +17,10 @@ Explicit numeric feature headers can supply wavelengths.}
 \item{operators}{Named map of model node IDs to their current compiled native
 operators: \code{n4m:<method-id>} or \code{N4mRolePipeline} recipes.}
 \item{controller_manifest}{Native DAG-ML model manifest for
-\code{controller:methods.r.regression}, version \code{1.0.0}.}
+\code{controller:methods.r.regression}, version \code{1.0.0}.
+For an independent regression worker, append \code{:name} and supply only
+the node \code{model:r:name}. Names match \code{[a-z][a-z0-9_]*} in full.
+A name identifies a controller, never an executable or library path.}
 \item{trusted_manifest}{Independently trusted current installed manifest.
 Must equal \code{controller_manifest}; a package cannot supply its own trust.}
 \item{targets}{Optional table with numeric \code{values} and explicit unique
