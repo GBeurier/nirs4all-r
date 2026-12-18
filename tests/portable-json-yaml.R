@@ -27,6 +27,33 @@ fixture_md5 <- c(
 fixture_paths <- vapply(names(fixture_md5), function(name)
   system.file("extdata", name, package = "nirs4all", mustWork = TRUE), character(1))
 stopifnot(identical(unname(tools::md5sum(fixture_paths)), unname(fixture_md5)))
+
+# jsonlite decodes both spellings to the same key and would rename the second
+# one on export. Reject the ambiguity before projecting or forwarding a recipe.
+reject_duplicate <- function(source) {
+  failure <- tryCatch(nirs4all_load_pipeline(source), error = identity)
+  stopifnot(inherits(failure, "error"),
+            grepl("duplicate", conditionMessage(failure), ignore.case = TRUE))
+}
+split_recipe <- list(pipeline = list(
+  list(class = "n4m.KennardStone", params = list(test_size = 0.25)),
+  list(model = list(class = "n4m.PLS", params = list(n_components = 2L)))))
+stopifnot(identical(nirs4all_load_pipeline(split_recipe)$pipeline,
+                    split_recipe$pipeline))
+for (key in c("test_size", "test_\\u0073ize")) {
+  reject_duplicate(paste0('{"pipeline":[{"class":"n4m.KennardStone",',
+                          '"params":{"test_size":0,"', key, '":0.25}}]}'))
+  reject_duplicate(paste0('pipeline:\n  - class: n4m.KennardStone\n',
+                          '    params: {test_size: 0, "', key, '": 0.25}'))
+}
+reject_duplicate('{"pipeline":[], "pipeline":[]}')
+split_recipe$pipeline[[1L]]$params <- list(test_size = 0, test_size = 0.25)
+reject_duplicate(split_recipe)
+failure <- tryCatch(nirs4all_expand_portable_pipelines(split_recipe,
+  core_cli = tempfile()), error = identity)
+stopifnot(inherits(failure, "error"),
+          grepl("duplicate", conditionMessage(failure), ignore.case = TRUE))
+
 contract <- jsonlite::fromJSON(system.file(
   "extdata", "execution_contract_cases.json", package = "nirs4all",
   mustWork = TRUE), simplifyVector = FALSE)

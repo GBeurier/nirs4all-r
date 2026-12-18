@@ -196,6 +196,17 @@ nirs4all_portable_strip_comments <- function(value) {
   lapply(value, nirs4all_portable_strip_comments)
 }
 
+# Check decoded names before projection or re-encoding. jsonlite preserves
+# duplicate keys on input but makes them distinct on output.
+.nirs4all_portable_check_keys <- function(value) {
+  if (!is.list(value)) return(invisible(NULL))
+  duplicate <- anyDuplicated(names(value))
+  if (duplicate)
+    stop(sprintf("duplicate portable pipeline key '%s'", names(value)[duplicate]),
+         call. = FALSE)
+  for (child in value) .nirs4all_portable_check_keys(child)
+}
+
 # Reads a list, JSON/YAML text or file once. With `lists = TRUE` the value is the
 # complete original document (comments, root controls and one-element arrays
 # kept) for owner admission; the default is the historical parse.
@@ -216,6 +227,7 @@ nirs4all_portable_read_value <- function(source, lists = FALSE) {
       data <- nirs4all_portable_parse_text(source, "", lists)
     }
   }
+  .nirs4all_portable_check_keys(data)
   data
 }
 
@@ -828,8 +840,11 @@ nirs4all_pipeline_from_portable <- function(source) {
 #'   [nirs4all_pipeline()] variants.
 #' @export
 nirs4all_expand_portable_pipelines <- function(source, core_cli = NULL) {
+  # Direct expansion forwards R lists without going through the reader.
+  if (is.list(source)) .nirs4all_portable_check_keys(source)
+  definition <- .nirs4all_portable_document(source)
   expanded <- .nirs4all_portable_owner_call("portable-pipeline-expand",
-    list(schema_version = 1L, definition = .nirs4all_portable_document(source)), core_cli)
+    list(schema_version = 1L, definition = definition), core_cli)
   if (!is.list(expanded) || !identical(expanded$schema_version, 1L) ||
       !is.list(expanded$definitions) || nirs4all_portable_named(expanded$definitions))
     stop("unsupported portable owner response schema or definitions", call. = FALSE)
