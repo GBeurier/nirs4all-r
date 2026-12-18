@@ -9,6 +9,7 @@ nirs4all_native_workspace(path, operation, fields = list(), read_only = FALSE,
 \arguments{
   \item{path}{Local project directory. Creation requires a new path.}
   \item{operation}{One of \code{create}, \code{save_recipe}, \code{register},
+    \code{copy_sdk_v5}, \code{restore_sdk_v5},
     \code{append}, \code{import_experiment}, \code{list}, \code{query}, \code{predict}, \code{backup}, \code{export_run}
     or \code{export_state}.}
   \item{fields}{Named list of operation fields. For append supply
@@ -23,7 +24,13 @@ nirs4all_native_workspace(path, operation, fields = list(), read_only = FALSE,
     \code{runs} or \code{experiment_variants} in the list result. Check
     \code{model_retained} before sharing the export. Use
     \code{export_state} with an \code{artifact_id} and a new file as
-    \code{destination} to extract opaque host bytes without decoding.}
+    \code{destination} to extract opaque host bytes without decoding.
+    For \code{copy_sdk_v5} stop all writers first. Supply \code{source},
+    a trusted local SDK Store v5 directory, and \code{project_id}.
+    Use a new project path. For \code{restore_sdk_v5} supply a new
+    \code{destination} for the original store. Keep all copies private.
+    Source statuses appear under \code{sdk_attempts} in the list result.
+    Core never loads Python refits or updates the source.}
   \item{read_only}{Refuse changes to the catalog.}
   \item{methods_library}{Local Methods library for explicit prediction.}
   \item{cli}{Core executable providing the native workspace v1 command.}
