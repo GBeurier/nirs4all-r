@@ -13,7 +13,9 @@ nirs4all_xgboost_classifier(nrounds = 100L, max_depth = 6L,
 \item{nrounds}{Positive number of boosting rounds.}
 \item{max_depth}{Non-negative tree depth; zero means no depth limit.}
 \item{eta}{Learning rate in (0, 1].}
-\item{seed}{Non-negative XGBoost seed.}
+\item{seed}{Non-negative training seed. Before XGBoost 2.1 this sets
+the R seed during fitting and restores the caller's RNG state afterwards.
+Newer versions receive the seed directly.}
 \item{nthread}{Positive number of CPU threads.}
 }
 \value{A learner controller accepted by \code{nirs4all_pipeline}.}

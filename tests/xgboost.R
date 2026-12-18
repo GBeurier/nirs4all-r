@@ -4,19 +4,45 @@ if (requireNamespace("xgboost", quietly = TRUE)) {
   y <- iris$Species[c(1:18, 51:68, 101:118)]
   colnames(X) <- paste0("feature", seq_len(ncol(X)))
 
+  check_seed <- function(pipeline, target, predict_fn) {
+    if (exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+      rm(".Random.seed", envir = globalenv())
+    first <- nirs4all_fit(pipeline, X, target)
+    stopifnot(!exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+    path <- tempfile(fileext = ".rds")
+    on.exit(unlink(path))
+    nirs4all_save(first, path)
+    replay <- predict_fn(nirs4all_load(path), X)
+    stopifnot(!exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+    set.seed(91L)
+    before <- .Random.seed
+    second <- nirs4all_fit(pipeline, X, target)
+    stopifnot(identical(.Random.seed, before),
+              identical(replay, predict_fn(second, X)),
+              identical(.Random.seed, before))
+    first
+  }
+  check_rows <- function(model, data, predict_fn) {
+    full <- as.matrix(predict_fn(model, data))
+    for (rows in list(7L, c(nrow(data), 1L, nrow(data) %/% 2L, 2L))) {
+      part <- as.matrix(predict_fn(model, data[rows, , drop = FALSE]))
+      stopifnot(identical(dim(part), c(length(rows), ncol(full))),
+                max(abs(part - full[rows, , drop = FALSE])) < 1e-12)
+    }
+  }
+
   classifier <- nirs4all_pipeline(list(nirs4all_snv()),
     nirs4all_xgboost_classifier(nrounds = 12L, max_depth = 2L,
                                 eta = 0.2, seed = 7L, nthread = 1L))
-  fit <- nirs4all_fit(classifier, X, y)
+  fit <- check_seed(classifier, y, nirs4all_predict_proba)
+  check_rows(fit, X, nirs4all_predict_proba)
   values <- nirs4all_predict_proba(fit, X)
   labels <- nirs4all_predict(fit, X)
   stopifnot(identical(dim(values), c(nrow(X), nlevels(y))),
             identical(colnames(values), levels(y)),
             max(abs(rowSums(values) - 1)) < 1e-5,
-            identical(labels, factor(levels(y)[max.col(values)], levels = levels(y))))
-  path <- tempfile(fileext = ".rds")
-  nirs4all_save(fit, path)
-  stopifnot(max(abs(nirs4all_predict_proba(nirs4all_load(path), X) - values)) < 1e-12)
+            identical(labels, factor(levels(y)[max.col(values, ties.method = "first")],
+                                     levels = levels(y))))
 
   binary_y <- droplevels(y[y != "virginica"])
   binary_x <- X[y != "virginica", , drop = FALSE]
@@ -24,6 +50,7 @@ if (requireNamespace("xgboost", quietly = TRUE)) {
     learner = nirs4all_xgboost_classifier(nrounds = 10L, nthread = 1L)),
     binary_x, binary_y)
   binary_prob <- nirs4all_predict_proba(binary_fit, binary_x)
+  check_rows(binary_fit, binary_x, nirs4all_predict_proba)
   stopifnot(identical(colnames(binary_prob), levels(binary_y)),
             max(abs(rowSums(binary_prob) - 1)) < 1e-8)
 
@@ -31,13 +58,11 @@ if (requireNamespace("xgboost", quietly = TRUE)) {
   regressor <- nirs4all_pipeline(list(nirs4all_snv()),
     nirs4all_xgboost(nrounds = 12L, max_depth = 2L, eta = 0.2,
                      seed = 7L, nthread = 1L))
-  reg_fit <- nirs4all_fit(regressor, X, target)
+  reg_fit <- check_seed(regressor, target, nirs4all_predict)
+  check_rows(reg_fit, X, nirs4all_predict)
   reg_pred <- nirs4all_predict(reg_fit, X)
   stopifnot(is.numeric(reg_pred), length(reg_pred) == nrow(X),
             all(is.finite(reg_pred)))
-  reg_path <- tempfile(fileext = ".rds")
-  nirs4all_save(reg_fit, reg_path)
-  stopifnot(max(abs(nirs4all_predict(nirs4all_load(reg_path), X) - reg_pred)) < 1e-12)
 
   if (requireNamespace("nirs4allformats", quietly = TRUE)) {
     source <- system.file("extdata", "formats_classification.csv",

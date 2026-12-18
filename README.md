@@ -665,7 +665,8 @@ Custom controllers may capture non-serializable R state; their bundles are
 only reliable when the controller author has tested a fresh-process load.
 
 The optional `nirs4all_xgboost()` and `nirs4all_xgboost_classifier()`
-controllers fit CPU XGBoost boosters per training fold. For example:
+controllers fit CPU XGBoost boosters per training fold. The following
+example requires the R package `xgboost` and the DAG CLI.
 
 ```r
 pipeline <- nirs4all_pipeline(
@@ -678,6 +679,12 @@ probabilities <- nirs4all_predict_proba(fit, X)
 outcome <- nirs4all_dag_cv_refit_predict(pipeline, X, factor(y), folds = 5)
 new_labels <- nirs4all_dag_predict(outcome, new_X)
 ```
+
+Multiclass probabilities have one row per sample and one column per
+training factor level. With XGBoost before 2.1, the controller sets the
+R seed during training and restores the caller's RNG state. Newer bindings
+accept the seed directly. For reproducible runs keep the XGBoost version
+and thread count fixed.
 
 The fitted booster is saved as XGBoost model bytes inside the R sidecar.
 This provides RDS replay with the XGBoost runtime installed; it does not add

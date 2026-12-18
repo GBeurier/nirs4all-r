@@ -1,5 +1,9 @@
 # nirs4all 0.10.0
 
+- XGBoost classifiers request a sample-by-class probability matrix
+  from R bindings that otherwise return a flat vector. Regression and
+  classification fits now honor the training seed with XGBoost before
+  2.1 while preserving the caller's R random-number state.
 - The DAG regression adapter now reports full-training truth on refit.
   An explicit external view produces separate test predictions and truth.
   Update consumers that expect a single prediction block. In stacked

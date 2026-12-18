@@ -7,7 +7,9 @@
 #' @param nrounds Positive number of boosting rounds.
 #' @param max_depth Non-negative tree depth (zero means no depth limit).
 #' @param eta Learning rate in (0, 1].
-#' @param seed Non-negative XGBoost seed.
+#' @param seed Non-negative training seed. Before XGBoost 2.1 this sets
+#'   the R seed during fitting and restores the caller's RNG state afterwards.
+#'   Newer versions receive the seed directly.
 #' @param nthread Positive number of CPU threads.
 #' @export
 nirs4all_xgboost <- function(nrounds = 100L, max_depth = 6L, eta = 0.3,
@@ -17,10 +19,7 @@ nirs4all_xgboost <- function(nrounds = 100L, max_depth = 6L, eta = 0.3,
                  eta = eta, seed = as.integer(seed), nthread = as.integer(nthread))
   controller <- nirs4all_controller(
     fit = function(X, y) {
-      data <- xgboost::xgb.DMatrix(X, label = y, nthread = as.integer(nthread))
-      booster <- xgboost::xgb.train(params = params, data = data,
-                                   nrounds = as.integer(nrounds), verbose = 0L)
-      list(model = xgboost::xgb.save.raw(booster), n_features = ncol(X))
+      list(model = nirs4all_xgboost_train(X, y, params, nrounds), n_features = ncol(X))
     },
     predict = function(state, X) {
       nirs4all_xgboost_predict(state, X, nthread)
@@ -67,12 +66,8 @@ nirs4all_xgboost_classifier <- function(nrounds = 100L, max_depth = 6L,
                      eta = eta, seed = as.integer(seed),
                      nthread = as.integer(nthread))
       if (nlevels(y) > 2L) params$num_class <- nlevels(y)
-      data <- xgboost::xgb.DMatrix(X, label = as.integer(y) - 1L,
-                                   nthread = as.integer(nthread))
-      booster <- xgboost::xgb.train(params = params, data = data,
-                                   nrounds = as.integer(nrounds), verbose = 0L)
-      list(model = xgboost::xgb.save.raw(booster), n_features = ncol(X),
-           classes = levels(y))
+      model <- nirs4all_xgboost_train(X, as.integer(y) - 1L, params, nrounds)
+      list(model = model, n_features = ncol(X), classes = levels(y))
     },
     predict = function(state, X) {
       values <- probabilities(state, X)
@@ -87,12 +82,43 @@ nirs4all_xgboost_classifier <- function(nrounds = 100L, max_depth = 6L,
   controller
 }
 
+nirs4all_xgboost_clear_seed <- function() {
+  if (exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+    rm(".Random.seed", envir = globalenv())
+}
+
+nirs4all_xgboost_train <- function(X, y, params, nrounds) {
+  # Before 2.1 the binding uses R's RNG, even when creating a DMatrix.
+  if (package_version(getNamespaceVersion("xgboost")) < "2.1") {
+    previous <- get0(".Random.seed", envir = globalenv(), inherits = FALSE)
+    on.exit({
+      if (is.null(previous)) nirs4all_xgboost_clear_seed()
+      else assign(".Random.seed", previous, envir = globalenv())
+    })
+    set.seed(params$seed)
+    params$seed <- NULL
+  }
+  data <- xgboost::xgb.DMatrix(X, label = y, nthread = params$nthread)
+  booster <- xgboost::xgb.train(params = params, data = data,
+                                nrounds = as.integer(nrounds), verbose = 0L)
+  xgboost::xgb.save.raw(booster)
+}
+
 nirs4all_xgboost_predict <- function(state, X, nthread) {
   if (!is.list(state) || !is.raw(state$model) ||
       !identical(ncol(X), state$n_features))
     stop("xgboost state or feature count is invalid", call. = FALSE)
+  # Older bindings can initialize R's RNG even for prediction.
+  if (!exists(".Random.seed", envir = globalenv(), inherits = FALSE))
+    on.exit(nirs4all_xgboost_clear_seed())
   booster <- xgboost::xgb.load.raw(state$model)
   data <- xgboost::xgb.DMatrix(X, nthread = as.integer(nthread))
+  if (length(state$classes) > 2L) {
+    # Older bindings need an explicit request for a sample-by-class matrix.
+    method <- utils::getS3method("predict", "xgb.Booster")
+    if ("reshape" %in% names(formals(method)))
+      return(stats::predict(booster, newdata = data, reshape = TRUE))
+  }
   stats::predict(booster, newdata = data)
 }
 
