@@ -470,10 +470,9 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     }
     blocks
   }
-  result <- function(task, block, model, refs = list(), handles = .nirs4all_role_empty(), fit_ids = NULL) {
+  score_block <- function(task, block, model, partition, fit_ids = NULL) {
     node <- task$node_plan
-    base <- list(producer_node = node$node_id,
-      partition = if (identical(task$phase, "FIT_CV")) "validation" else "final",
+    base <- list(producer_node = node$node_id, partition = partition,
       fold_id = task$fold_id, sample_ids = as.list(block$sample_ids))
     ports <- classification$prediction_ports
     prediction <- nirs4all_role_operation(list(fitted = model, x = unname(block$X),
@@ -493,6 +492,16 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     } else {
       blocks <- class_blocks(block, prediction, base)
     }
+    blocks
+  }
+  truth_block <- function(ids) list(level = "sample",
+    unit_ids = lapply(ids, function(id) list(level = "sample", id = id)),
+    values = rows_json(targets(ids)), target_names = as.list(config$target_names))
+  result <- function(task, block, model, refs = list(), handles = .nirs4all_role_empty(),
+      fit_ids = NULL, external = NULL) {
+    node <- task$node_plan
+    cv <- identical(task$phase, "FIT_CV")
+    blocks <- score_block(task, block, model, if (cv) "validation" else "final", fit_ids)
     out <- list(node_id = node$node_id, outputs = .nirs4all_role_empty(),
       artifacts = refs, artifact_handles = handles,
       predictions = blocks,
@@ -507,9 +516,12 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
         data_model_shape_fingerprint = NULL, aggregation_policy_fingerprint = NULL,
         seed = "__DAGML_U64_SEED__", unsafe_flags = list(), metrics = .nirs4all_role_empty(),
         loss_attestations = list(), early_stopping_records = list()))
-    if (identical(task$phase, "FIT_CV")) out$regression_targets <- list(list(level = "sample",
-      unit_ids = lapply(block$sample_ids, function(id) list(level = "sample", id = id)),
-      values = rows_json(targets(block$sample_ids)), target_names = as.list(config$target_names)))
+    if (cv || (identical(task$phase, "REFIT") && is.null(classification)))
+      out$regression_targets <- list(truth_block(block$sample_ids))
+    if (!is.null(external)) {
+      out$predictions <- c(out$predictions, score_block(task, external, model, "test"))
+      out$regression_targets <- c(out$regression_targets, list(truth_block(external$sample_ids)))
+    }
     audit(task$phase, node$node_id, block$sample_ids)
     out
   }
@@ -661,6 +673,15 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     .nirs4all_role_require(identical(train$feature_names, valid$feature_names), "Fit and validation feature order mismatch")
     if (identical(task$phase, "FIT_CV")) .nirs4all_role_require(!any(train$sample_ids %in% valid$sample_ids),
       "Fit and validation sample IDs overlap")
+    external <- NULL
+    if (any(vapply(task$data_views, function(view) identical(view$partition, "predict"), logical(1)))) {
+      .nirs4all_role_require(!meta, "External prediction views require a direct numeric source")
+      external <- features(task, "predict")
+      .nirs4all_role_require(identical(external$feature_names, train$feature_names),
+        "Fit and external feature order mismatch")
+      .nirs4all_role_require(!any(external$sample_ids %in% c(train$sample_ids, valid$sample_ids)),
+        "External sample IDs overlap training or validation")
+    }
     model <- NULL
     retained <- FALSE
     on.exit(if (!retained) dispose(model, node$node_id), add = TRUE)
@@ -673,7 +694,8 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
       x = unname(train$X))
     if (is.null(classification)) request$y <- unname(y) else request$labels <- as.list(y[, 1L])
     model <- nirs4all_role_operation(c(request, fit_inputs))
-    if (identical(task$phase, "FIT_CV")) return(result(task, valid, model, fit_ids = train$sample_ids))
+    if (identical(task$phase, "FIT_CV")) return(result(task, valid, model,
+      fit_ids = train$sample_ids, external = external))
     states <- model$states
     .nirs4all_role_require(length(states) == length(expected_steps),
       "Portable Methods RAW requires one N4ME state per declared recipe step")
@@ -691,7 +713,7 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     ref <- list(id = artifact_id, kind = "methods_role_pipeline", controller_id = .nirs4all_role_id,
       backend = "raw", uri = paste0("artifacts/", fingerprint, ".json"), content_fingerprint = fingerprint,
       size_bytes = length(payload), plugin = .nirs4all_role_plugin, plugin_version = .nirs4all_role_version)
-    out <- result(task, valid, model, list(ref), fit_ids = train$sample_ids)
+    out <- result(task, valid, model, list(ref), fit_ids = train$sample_ids, external = external)
     handle <- keep(list(model = model, node_id = node$node_id, params_fingerprint = node$params_fingerprint,
       steps = expected_steps, feature_names = train$feature_names, artifact = ref))
     out$artifact_handles[[artifact_id]] <- handle

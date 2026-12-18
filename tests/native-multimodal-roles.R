@@ -229,9 +229,18 @@ if (.Platform$OS.type == "windows") {
   init <- list(type = "init", schema_version = 1L, controller_id = manifest$controller_id,
     worker_index = 0L, worker_count = 1L)
   finish <- list(type = "close", schema_version = 1L)
+  # A separate, non-fitting external view must retain its own row and target order.
+  external <- function(fit, selected) {
+    fit$data_views[["x:test"]] <- view("predict", selected, "nir")
+    fit
+  }
   trainer <- prepare()
+  cv_task <- source_task("nir", "FIT_CV", train_ids[1:6])
+  cv_task$data_views[["x:validation"]] <- view("fold_validation", train_ids[7:8], "nir")
+  cv_task <- external(cv_task, rev(heldout_ids))
+  refit_task <- external(source_task("nir", "REFIT"), rev(heldout_ids))
   training <- list(init,
-    list(type = "task", schema_version = 1L, task = source_task("nir", "REFIT")),
+    list(type = "task", schema_version = 1L, task = refit_task),
     list(type = "portable_artifact", schema_version = 1L,
       task = list(operation = "export_artifact_payload", schema_version = 1L,
         artifact_id = refs$nir$id)), finish)
@@ -245,6 +254,26 @@ if (.Platform$OS.type == "windows") {
     identical(ref, refs$nir), identical(payload, payloads$nir),
     identical(ref$content_fingerprint, digest::digest(bytes, algo = "sha256", serialize = FALSE)),
     identical(trained[[3L]]$result$operation, "exported_artifact_payload"))
+  check_external <- function(response) {
+    block <- response$predictions[[2L]]
+    truth <- tail(response$regression_targets, 1L)[[1L]]
+    stopifnot(identical(block$partition, "test"),
+      identical(unlist(block$sample_ids), rev(heldout_ids)),
+      identical(vapply(truth$unit_ids, `[[`, "", "id"), rev(heldout_ids)),
+      isTRUE(all.equal(unlist(truth$values), y[10:9], tolerance = 1e-14)))
+    unlist(block$values)
+  }
+  refit_truth <- trained[[2L]]$result$regression_targets[[1L]]
+  stopifnot(identical(vapply(refit_truth$unit_ids, `[[`, "", "id"), train_ids),
+    isTRUE(all.equal(unlist(refit_truth$values), y[1:8], tolerance = 1e-14)))
+  test_predictions <- check_external(trained[[2L]]$result)
+  cv_controller <- role(".nirs4all_role_controller")(config)
+  cv_output <- cv_controller$invoke(cv_task)
+  stopifnot(identical(unlist(cv_output$predictions[[1L]]$sample_ids), train_ids[7:8]),
+    length(check_external(cv_output)) == 2L)
+  refused(cv_controller$invoke(external(cv_task, train_ids[1:2])), "overlap")
+  refused(cv_controller$invoke(external(cv_task, train_ids[7:8])), "overlap")
+  cv_controller$close()
   unlink(trainer$workdir, recursive = TRUE)
   stopifnot(!dir.exists(trainer$workdir))
 
@@ -273,10 +302,12 @@ if (.Platform$OS.type == "windows") {
     identical(replies[[3L]]$type, "result"), identical(replies[[4L]]$type, "error"),
     identical(replies[[5L]]$result$operation, "released_hydrated_artifact_payload"),
     identical(unlist(actual$sample_ids), heldout_ids),
+    is.null(replies[[3L]]$result$regression_targets),
     identical(actual$target_names, outputs$nir$target_names),
     length(actual$values) == length(heldout_ids),
     all(vapply(actual$values, function(row) is.list(row) && length(row) == 1L &&
       is.numeric(row[[1L]]) && is.finite(row[[1L]]), logical(1))),
+    max(abs(unlist(actual$values) - rev(test_predictions))) < 1e-12,
     max(abs(unlist(actual$values) - unlist(outputs$nir$values))) < 1e-12,
     sum(operations == "hydrate") == 1L, sum(operations == "PREDICT") == 1L,
     sum(operations == "release") == 1L, !any(operations == "fit"))

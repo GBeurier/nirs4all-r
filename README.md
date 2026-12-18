@@ -88,6 +88,13 @@ blocks are joined by sample identity, with phase checks that require validation
 OOF for meta-model training. No fold, OOF or numerical algorithm is implemented
 in the R adapter.
 
+For direct numeric sources, an explicit DAG `predict` view during FIT_CV or
+REFIT adds a separate `test` prediction block with matching sample IDs and
+truth. Its feature order must match the fit view. Its rows must be disjoint
+from training and validation. Only training IDs enter the native fit.
+For regression, REFIT also returns the training truth for the separate
+final report. The loaded PREDICT path remains target-free.
+
 Pass the current compiled operator map, the native-derived R controller
 manifest (`controller:methods.r.regression`, version `1.0.0`) and a separate
 independently trusted installed manifest. Training requires explicit targets

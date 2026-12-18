@@ -10,6 +10,7 @@
 ^THIRD_PARTY_NOTICES[.]md$
 ^[.]github$
 ^[.]codegraph$
+^[.]ruff_cache$
 ^codegraph[.]json$
 ^[.]mailmap$
 ^AGENT_OPERATIONS[.]md$
