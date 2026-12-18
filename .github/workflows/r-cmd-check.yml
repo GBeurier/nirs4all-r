@@ -48,13 +48,14 @@ jobs:
                     identical(as.integer(n4m::n4m_abi_version()), c(2L, 31L, 0L)))
       - name: Install published Core and Methods for mandatory role and selector checks
         run: |
-          cargo install nirs4all --version '~0.8' --locked --debug --bin nirs4all-core-archive
+          cargo install nirs4all --version '~0.9' --locked --debug --bin nirs4all-core-archive
           python3 -m pip install --only-binary=:all: --no-deps --target "$RUNNER_TEMP/methods" 'nirs4all-methods>=1.10,<1.11'
           library=$(realpath -e "$RUNNER_TEMP/methods/n4m/lib/libn4m.so")
           echo "NIRS4ALL_CORE_CLI=$(command -v nirs4all-core-archive)" >> "$GITHUB_ENV"
           echo "N4M_LIBRARY_PATH=$library" >> "$GITHUB_ENV"
           echo "N4M_EXPECTED_LIBRARY_SHA256=$(sha256sum "$library" | cut -d' ' -f1)" >> "$GITHUB_ENV"
           echo "NIRS4ALL_REQUIRE_R_ROLE_ADAPTER=1" >> "$GITHUB_ENV"
+          echo "NIRS4ALL_TEST_NATIVE_WORKSPACE=1" >> "$GITHUB_ENV"
       - uses: r-lib/actions/check-r-package@v2
         with:
           args: 'c("--no-manual")'

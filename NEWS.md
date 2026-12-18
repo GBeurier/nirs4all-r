@@ -1,3 +1,27 @@
+# nirs4all 0.10.0
+
+- The DAG regression adapter now reports full-training truth on refit.
+  An explicit external view produces separate test predictions and truth.
+  Update consumers that expect a single prediction block. In stacked
+  workflows the adapter keeps external rows out of both source and
+  meta-model fits. Prediction on a loaded model needs no targets.
+- Use `nirs4all_prepare_mixed_role()` to prepare a trusted numeric R role
+  for training or replay. Supply sample IDs and an explicit wavelength
+  axis. Replay refuses targets.
+- Discover the installed Core commands with
+  `nirs4all_native_workspace_capabilities()`. Use
+  `nirs4all_native_workspace()` for project operations, including
+  revision checks. Native workspace access requires no Python installation.
+  The new runtime functions support explicit resolution, preparation,
+  binding and restoration of approved offline Python and R installations.
+- Core checks raw multimodal predictor JSON before R loads the fitted
+  state. Supply one nonblank target name in an array and a flat byte array.
+  Malformed nested or scalar wire fields that R previously simplified
+  can now fail at load time.
+- Target the DAG-ML 0.11 and Core 0.9 series. The optional Python SDK
+  snapshot bridge targets SDK 1.8. The R Methods binding remains on
+  `n4m` 1.10 (ABI 2.31).
+
 # nirs4all 0.9.0 (2026-12-16)
 
 - Target Methods 1.10 (ABI 2.31). Transfer centroid and spread now use

@@ -5,9 +5,9 @@
 - [Portable runner profiles](PORTABLE_RUNNER_PROFILES.md)
 - [Trained pipeline envelopes](PORTABLE_TRAINED_PIPELINES.md)
 
-## Catalog workflows in 0.9
+## Catalog workflows in 0.10
 
-Set `NIRS4ALL_CORE_CLI` to the Core 0.8 executable and `N4M_LIBRARY_PATH`
+Set `NIRS4ALL_CORE_CLI` to the Core 0.9 executable and `N4M_LIBRARY_PATH`
 to a Methods 1.10 library. For chart requests supply its SHA-256 in
 `N4M_EXPECTED_LIBRARY_SHA256`. Full catalog builds enable RFR and MIXEFF.
 With a regression IO dataset package in `dataset`, run
