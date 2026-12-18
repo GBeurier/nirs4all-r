@@ -7,7 +7,7 @@
 
 ## Find Core and inspect a project
 
-R package 0.10 targets Core 0.9 and DAG-ML 0.11. Install the separate
+R package 0.10 targets Core 0.9 and DAG-ML 0.12. Install the separate
 `nirs4all-core-archive` executable for native workflows. On a host with
 Rust and the published Core crate, the installation command is
 

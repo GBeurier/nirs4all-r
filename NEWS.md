@@ -22,7 +22,10 @@
   state. Supply one nonblank target name in an array and a flat byte array.
   Malformed nested or scalar wire fields that R previously simplified
   can now fail at load time.
-- Target the DAG-ML 0.11 and Core 0.9 series. The optional Python SDK
+- Target the DAG-ML 0.12 and Core 0.9 series. When validation folds overlap
+  and only class labels are available, DAG-ML now votes per sample for
+  the pooled classification score. Re-run affected campaigns before
+  comparing models. Saved scores remain unchanged. The optional Python SDK
   snapshot bridge targets SDK 1.8. The R Methods binding remains on
   `n4m` 1.10 (ABI 2.31).
 

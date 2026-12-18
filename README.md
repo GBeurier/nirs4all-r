@@ -6,7 +6,7 @@ License: `CeCILL-2.1 OR AGPL-3.0-or-later` (your choice; R: `CeCILL-2.1 | AGPL (
 with an optional commercial license (<nirs4all-admin@cirad.fr>); see `LICENSING.md`
 and `THIRD_PARTY_NOTICES.md`. R-universe builds this package from `nirs4all-r`.
 Version 0.10.0 targets the R `n4m` 1.10 series (required lower bound 1.10.0),
-DAG-ML 0.11, DAG-ML-Data 0.3 and Core 0.9. The package has not been
+DAG-ML 0.12, DAG-ML-Data 0.3 and Core 0.9. The package has not been
 submitted to CRAN. See [`NEWS.md`](NEWS.md) for the numerical changes,
 profiles and their limits.
 
@@ -40,13 +40,13 @@ removed API signature, ABI break or ABI version change, wire/schema/fixture
 change, renamed ids, changed numerical results). Dependencies on packages from
 other nirs4all repositories accept every patch of one tested minor series. R
 can express an upper bound only by repeating a package entry, so `DESCRIPTION`
-declares lower bounds only (`n4m (>= 1.10.0)`, `dagml (>= 0.11.0)`,
+declares lower bounds only (`n4m (>= 1.10.0)`, `dagml (>= 0.12.0)`,
 `dagmldata (>= 0.3.0)`, `nirs4allio (>= 0.2.0)`). These installation floors
 alone do not establish which optional packages were tested together.
 Moving to a new minor series requires explicit qualification and a consumer
 decision recorded in `NEWS.md`. The exact cohort an installation receives comes from the
 R-universe build and the release order. Core CLI and Python Core target the
-0.9 series. The optional DAG CLI targets 0.11. Optional Python snapshot
+0.9 series. The optional DAG CLI targets 0.12. Optional Python snapshot
 access targets the full SDK 1.8 series (`>=1.8.0`). Local R fit and
 prediction do not require the Python snapshot bridge.
 The native `n4m` library is accepted by
@@ -723,7 +723,7 @@ prediction <- nirs4all_core_archive_predict(
 )
 ```
 
-Use the selected `nirs4all-core-archive` 0.9 series, `dag-ml-cli` 0.11 series
+Use the selected `nirs4all-core-archive` 0.9 series, `dag-ml-cli` 0.12 series
 and R `n4m` 1.10 series for this optional replay route. Core validates
 the V1 container, resolves the entrypoint and passes the selected signed package bytes to DAG-ML; DAG-ML hydrates
 the state, schedules PREDICT and releases it through the persistent R process
