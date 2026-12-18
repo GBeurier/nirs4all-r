@@ -274,6 +274,9 @@ if (.Platform$OS.type == "windows") {
     identical(replies[[5L]]$result$operation, "released_hydrated_artifact_payload"),
     identical(unlist(actual$sample_ids), heldout_ids),
     identical(actual$target_names, outputs$nir$target_names),
+    length(actual$values) == length(heldout_ids),
+    all(vapply(actual$values, function(row) is.list(row) && length(row) == 1L &&
+      is.numeric(row[[1L]]) && is.finite(row[[1L]]), logical(1))),
     max(abs(unlist(actual$values) - unlist(outputs$nir$values))) < 1e-12,
     sum(operations == "hydrate") == 1L, sum(operations == "PREDICT") == 1L,
     sum(operations == "release") == 1L, !any(operations == "fit"))
