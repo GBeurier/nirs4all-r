@@ -37,3 +37,12 @@ nirs4all_restore_runtimes <- function(workspace, request, destination,
     list(workspace = workspace, destination = destination),
     .nirs4all_pipeline_record(.nirs4all_json(request)), cli)
 }
+
+#' Verify installations before starting a DAG training run
+#' @export
+nirs4all_bind_training_runtimes <- function(training_request, request,
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  .nirs4all_workflow_native_call("runtime-bind-training",
+    list(training_request = training_request),
+    .nirs4all_pipeline_record(.nirs4all_json(request)), cli)
+}
