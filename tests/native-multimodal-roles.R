@@ -215,12 +215,42 @@ if (.Platform$OS.type == "windows") {
   refused(nirs4all_dag_role_adapter(sources, operators, manifest, manifest,
     targets = list(values = y, sample_ids = ids)), "must not receive target values")
 
-  # Actual new R process: persistent framing, opaque hydration, target-free
-  # prediction, exact u64 lineage seed and native release on failure.
+  # Separate installed workers exchange the exact exported bytes. The
+  # prediction worker has neither targets nor access to the fit directory.
+  run_frames <- function(worker, lines) {
+    input <- file.path(worker$workdir, "frames.jsonl")
+    writeLines(lines, input)
+    output <- suppressWarnings(system2(worker$adapter, "--jsonl", stdin = input,
+      stdout = TRUE, stderr = TRUE))
+    status <- attr(output, "status")
+    stopifnot(is.null(status) || status == 0L, length(output) == length(lines))
+    output
+  }
+  init <- list(type = "init", schema_version = 1L, controller_id = manifest$controller_id,
+    worker_index = 0L, worker_count = 1L)
+  finish <- list(type = "close", schema_version = 1L)
+  trainer <- prepare()
+  training <- list(init,
+    list(type = "task", schema_version = 1L, task = source_task("nir", "REFIT")),
+    list(type = "portable_artifact", schema_version = 1L,
+      task = list(operation = "export_artifact_payload", schema_version = 1L,
+        artifact_id = refs$nir$id)), finish)
+  trained <- lapply(run_frames(trainer, vapply(training, encode, "")), decode)
+  ref <- trained[[2L]]$result$artifacts[[1L]]
+  payload <- trained[[3L]]$result$payload
+  bytes <- as.raw(unlist(payload, use.names = FALSE))
+  fit_events <- lapply(readLines(trainer$audit_path), decode)
+  fits <- Filter(function(event) identical(event$operation, "fit"), fit_events)
+  stopifnot(length(fits) == 1L, identical(unlist(fits[[1L]]$sample_ids), train_ids),
+    identical(ref, refs$nir), identical(payload, payloads$nir),
+    identical(ref$content_fingerprint, digest::digest(bytes, algo = "sha256", serialize = FALSE)),
+    identical(trained[[3L]]$result$operation, "exported_artifact_payload"))
+  unlink(trainer$workdir, recursive = TRUE)
+  stopifnot(!dir.exists(trainer$workdir))
+
   process_prepared <- prepare(FALSE)
-  frames <- list(list(type = "init", schema_version = 1L, controller_id = manifest$controller_id,
-    worker_index = 0L, worker_count = 1L),
-    list(type = "portable_artifact", schema_version = 1L, task = hydrate("nir")))
+  frames <- list(init,
+    list(type = "portable_artifact", schema_version = 1L, task = hydrate("nir", payload, ref)))
   process_task <- predict_task("nir")
   process_task$input_handles[[1L]]$handle <- 1L
   frames[[3L]] <- list(type = "task", schema_version = 1L, task = process_task)
@@ -230,19 +260,23 @@ if (.Platform$OS.type == "windows") {
   frames[[5L]] <- list(type = "portable_artifact", schema_version = 1L,
     task = list(operation = "release_hydrated_artifact_payload", schema_version = 1L,
       handle = list(handle = 1L, kind = "model", owner_controller = manifest$controller_id)))
-  frames[[6L]] <- list(type = "close", schema_version = 1L)
+  frames[[6L]] <- finish
   lines <- vapply(frames, encode, "")
   lines[[3L]] <- sub('"seed":19', '"seed":18446744073709551615', lines[[3L]], fixed = TRUE)
-  input <- file.path(process_prepared$workdir, "frames.jsonl")
-  writeLines(lines, input)
-  output <- suppressWarnings(system2(process_prepared$adapter, "--jsonl", stdin = input,
-    stdout = TRUE, stderr = TRUE))
-  status <- attr(output, "status")
-  stopifnot(is.null(status) || status == 0L, length(output) == 6L,
-    grepl('"seed":18446744073709551615', output[[3L]], fixed = TRUE))
+  output <- run_frames(process_prepared, lines)
+  stopifnot(grepl('"seed":18446744073709551615', output[[3L]], fixed = TRUE))
   replies <- lapply(output, decode)
-  stopifnot(identical(replies[[3L]]$type, "result"), identical(replies[[4L]]$type, "error"),
-    identical(replies[[5L]]$result$operation, "released_hydrated_artifact_payload"))
+  actual <- replies[[3L]]$result$predictions[[1L]]
+  events <- lapply(readLines(process_prepared$audit_path), decode)
+  operations <- vapply(events, `[[`, "", "operation")
+  stopifnot(identical(replies[[2L]]$result$operation, "hydrated_artifact_payload"),
+    identical(replies[[3L]]$type, "result"), identical(replies[[4L]]$type, "error"),
+    identical(replies[[5L]]$result$operation, "released_hydrated_artifact_payload"),
+    identical(unlist(actual$sample_ids), heldout_ids),
+    identical(actual$target_names, outputs$nir$target_names),
+    max(abs(unlist(actual$values) - unlist(outputs$nir$values))) < 1e-12,
+    sum(operations == "hydrate") == 1L, sum(operations == "PREDICT") == 1L,
+    sum(operations == "release") == 1L, !any(operations == "fit"))
   unlink(c(prepared$workdir, replay_prepared$workdir, changed_prepared$workdir,
     process_prepared$workdir), recursive = TRUE)
 }
