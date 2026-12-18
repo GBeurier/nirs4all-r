@@ -79,7 +79,13 @@ feature widths when multiple blocks are present. The DAG node's
 groups. DAG sample-weight influence requires a Methods step declaring
 \code{sample_weight} and weights keyed to the exact fit sample IDs.
 
+A meta-model fits on validation OOF columns joined by sample ID. FIT_CV
+uses a separate outer validation stream and may also score a disjoint test
+cohort from matching \code{:test} columns. In REFIT the \code{:refit}
+columns retain the upstream test or final partition. Test rows never
+enter the fit. Prediction inputs with missing-feature masks are unsupported.
+
 The numeric profile requires a POSIX shell. It excludes raw N-D encoders,
 generated-view consumption attestations, custom losses, residual targets,
-additional FIT_CV test streams and fit influence other than uniform rows or
+and fit influence other than uniform rows or
 per-sample weights.}

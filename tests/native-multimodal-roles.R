@@ -119,6 +119,54 @@ if (.Platform$OS.type == "windows") {
     meta$prediction_inputs[[paste0("model:", source, ".oof")]] <- prediction_input(
       source_predictions[[source]][order], train_ids[order], "validation")
   }
+  # Distinct populations arrive on the same edges at different phases.
+  # Reverse one producer's row order to exercise the sample-ID join.
+  meta_task <- function(phase, shuffled = TRUE) {
+    out <- task("model:meta", phase)
+    for (source in names(sources)) {
+      key <- paste0("model:", source, ".oof")
+      add <- function(rows, partition, suffix, folds) {
+        if (shuffled && source == "nir") rows <- rev(rows)
+        values <- lapply(rows, function(i) list(source_X(source, ids[i])[[1L]]))
+        out$prediction_inputs[[paste0(key, suffix)]] <<-
+          prediction_input(values, ids[rows], partition, folds)
+      }
+      if (phase == "FIT_CV") {
+        add(1:6, "validation", "", list("inner.0", "inner.1"))
+        add(7:8, "validation", ":outer", list("fold:outer"))
+        add(9:10, "test", ":test", list("fold:outer"))
+      } else {
+        add(1:8, "validation", "", list("fold.0", "fold.1"))
+        add(9:10, "test", ":refit", list())
+      }
+    }
+    out
+  }
+  cv_meta <- meta_task("FIT_CV")
+  cv_scores <- controller$invoke(wire(cv_meta))
+  aligned <- controller$invoke(wire(meta_task("FIT_CV", shuffled = FALSE)))
+  stopifnot(identical(cv_scores$predictions, aligned$predictions))
+  stopifnot(identical(vapply(cv_scores$predictions, `[[`, "", "partition"), c("validation", "test")),
+    identical(unlist(cv_scores$predictions[[2L]]$sample_ids), heldout_ids),
+    identical(unlist(cv_scores$regression_targets[[2L]]$values), as.double(y[9:10])))
+  bad <- cv_meta
+  bad$prediction_inputs[["model:nir.oof:test"]]$partition <- "validation"
+  refused(controller$invoke(wire(bad)), "prediction partition")
+  bad <- cv_meta
+  bad$prediction_inputs[["model:nir.oof:test"]] <- NULL
+  refused(controller$invoke(wire(bad)), "external feature order")
+  bad <- cv_meta
+  bad$prediction_inputs[[1L]]$source_presence <- list(FALSE)
+  refused(controller$invoke(wire(bad)), "Masked prediction")
+  bad <- meta_task("REFIT")
+  for (key in names(bad$prediction_inputs)[endsWith(names(bad$prediction_inputs), ":refit")])
+    bad$prediction_inputs[[key]]$sample_ids <- as.list(train_ids[1:2])
+  refused(controller$invoke(wire(bad)), "overlap")
+  scoring <- role(".nirs4all_role_controller")(config)
+  scored <- scoring$invoke(wire(meta_task("REFIT")))
+  stopifnot(length(scored$predictions) == 1L, identical(scored$predictions[[1L]]$partition, "test"),
+    identical(unlist(scored$predictions[[1L]]$sample_ids), heldout_ids))
+  scoring$close()
   meta_result <- controller$invoke(wire(meta))
   refs$meta <- meta_result$artifacts[[1L]]
   payloads$meta <- controller$invoke(wire(list(operation = "export_artifact_payload",

@@ -396,26 +396,27 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     })
     join(Filter(Negate(is.null), blocks))
   }
-  predictions <- function(task, outer) {
+  predictions <- function(task, stream) {
     inputs <- .nirs4all_role_map(task$prediction_inputs, "Native prediction inputs")
-    suffix <- switch(task$phase, FIT_CV = ":outer", REFIT = ":refit", PREDICT = ":predict")
     keys <- .nirs4all_role_keys(inputs)
-    keys <- keys[if (outer) endsWith(keys, suffix) else !grepl(":(outer|refit|predict|test)$", keys)]
-    join(lapply(keys, function(key) {
+    keys <- keys[if (stream == "train") !grepl(":(outer|refit|predict|test)$", keys) else
+      endsWith(keys, paste0(":", stream))]
+    partitions <- unique(vapply(inputs[keys], `[[`, "", "partition"))
+    allowed <- switch(stream, train = "validation", outer = "validation", test = "test",
+      refit = c("test", "final"), predict = "final")
+    .nirs4all_role_require(length(partitions) == 1L && partitions %in% allowed,
+      if (stream == "train") "Meta training must consume native validation OOF" else
+        "Unexpected or inconsistent meta prediction partition")
+    block <- join(lapply(keys, function(key) {
       input <- inputs[[key]]
       ids <- .nirs4all_role_ids(input$sample_ids, "OOF sample IDs")
       .nirs4all_role_require(identical(input$prediction_level, "sample"),
         "This controller requires sample-level prediction inputs")
-      if (identical(task$phase, "FIT_CV") || (identical(task$phase, "REFIT") && !outer)) {
-        .nirs4all_role_require(identical(input$partition, "validation"),
-          "Meta training must consume native validation OOF")
-        if (identical(task$phase, "FIT_CV") && !outer)
-          .nirs4all_role_require(!(task$fold_id %in% unlist(input$fold_ids)),
-            "Outer-fold predictions cannot fit their meta-model")
-      }
-      if (outer && !identical(task$phase, "FIT_CV"))
-        .nirs4all_role_require(input$partition %in% c("test", "final"),
-          "Meta prediction needs native off-fold rows")
+      .nirs4all_role_require(is.null(input$feature_validity_masks) && is.null(input$source_presence),
+        "Masked prediction features require a specialized controller")
+      if (stream == "train" && identical(task$phase, "FIT_CV"))
+        .nirs4all_role_require(!(task$fold_id %in% unlist(input$fold_ids)),
+          "Outer-fold predictions cannot fit their meta-model")
       width <- input$prediction_width
       .nirs4all_role_require(is.numeric(width) && length(width) == 1L &&
         is.finite(width) && width >= 1 && width == floor(width) &&
@@ -427,6 +428,8 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
       list(sample_ids = ids, X = X,
         feature_names = paste0(.nirs4all_role_namespace(key), "/", seq_len(width) - 1L))
     }))
+    block$partition <- partitions[[1L]]
+    block
   }
   targets <- function(ids) {
     .nirs4all_role_require(!is.null(config$targets), "Inference must not access target values")
@@ -501,7 +504,8 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
       fit_ids = NULL, external = NULL) {
     node <- task$node_plan
     cv <- identical(task$phase, "FIT_CV")
-    blocks <- score_block(task, block, model, if (cv) "validation" else "final", fit_ids)
+    partition <- if (cv) "validation" else if (identical(block$partition, "test")) "test" else "final"
+    blocks <- score_block(task, block, model, partition, fit_ids)
     out <- list(node_id = node$node_id, outputs = .nirs4all_role_empty(),
       artifacts = refs, artifact_handles = handles,
       predictions = blocks,
@@ -640,8 +644,6 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
             (task$phase != "PREDICT" && identical(influence$mechanism, "sample_weights"))))),
       "Generated views, custom losses, residuals and unsupported fit influence need a specialized controller")
     meta <- length(task$prediction_inputs) > 0L
-    .nirs4all_role_require(!(meta && identical(task$phase, "FIT_CV") &&
-      any(endsWith(names(task$prediction_inputs), ":test"))), "Additional CV test streams require a specialized controller")
     expected_steps <- .nirs4all_role_steps(node, config$operators[[node$node_id]])
     if (identical(task$phase, "PREDICT")) {
       inputs <- .nirs4all_role_map(task$artifact_inputs, "Native artifact inputs", TRUE)
@@ -659,24 +661,30 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
         identical(input$node_id, node$node_id) && identical(input$controller_id, .nirs4all_role_id) &&
         .nirs4all_role_equal(input$artifact, entry$artifact) &&
         .nirs4all_role_equal(entry$steps, expected_steps), "PREDICT model binding or current recipe mismatch")
-      block <- if (meta) predictions(task, TRUE) else features(task, "predict")
+      block <- if (meta) predictions(task, "predict") else features(task, "predict")
       .nirs4all_role_require(identical(entry$feature_names, block$feature_names),
         "Portable Methods feature order disagrees with current resolved inputs")
       return(result(task, block, entry$model))
     }
     .nirs4all_role_require(isTRUE(config$allow_fit), "Fitting is disabled for this replay adapter")
-    train <- if (meta) predictions(task, FALSE) else
+    train <- if (meta) predictions(task, "train") else
       features(task, if (identical(task$phase, "FIT_CV")) "fold_train" else "full_train")
     valid <- if (identical(task$phase, "FIT_CV")) {
-      if (meta) predictions(task, TRUE) else features(task, "fold_validation")
-    } else if (meta && any(endsWith(names(task$prediction_inputs), ":refit"))) predictions(task, TRUE) else train
+      if (meta) predictions(task, "outer") else features(task, "fold_validation")
+    } else if (meta && any(endsWith(names(task$prediction_inputs), ":refit"))) predictions(task, "refit") else train
     .nirs4all_role_require(identical(train$feature_names, valid$feature_names), "Fit and validation feature order mismatch")
-    if (identical(task$phase, "FIT_CV")) .nirs4all_role_require(!any(train$sample_ids %in% valid$sample_ids),
-      "Fit and validation sample IDs overlap")
+    if (identical(task$phase, "FIT_CV") || identical(valid$partition, "test"))
+      .nirs4all_role_require(!any(train$sample_ids %in% valid$sample_ids),
+        "Fit and evaluation sample IDs overlap")
     external <- NULL
     if (any(vapply(task$data_views, function(view) identical(view$partition, "predict"), logical(1)))) {
       .nirs4all_role_require(!meta, "External prediction views require a direct numeric source")
       external <- features(task, "predict")
+    } else if (meta && any(endsWith(names(task$prediction_inputs), ":test"))) {
+      .nirs4all_role_require(identical(task$phase, "FIT_CV"), "Unexpected meta test stream")
+      external <- predictions(task, "test")
+    }
+    if (!is.null(external)) {
       .nirs4all_role_require(identical(external$feature_names, train$feature_names),
         "Fit and external feature order mismatch")
       .nirs4all_role_require(!any(external$sample_ids %in% c(train$sample_ids, valid$sample_ids)),
@@ -688,7 +696,8 @@ nirs4all_dag_role_adapter <- function(sources, operators, controller_manifest,
     y <- targets(train$sample_ids)
     # A Methods classifier fits on the integral class ids as one numeric vector, which the n4m
     # binding passes unchanged as `labels`; a regressor fits on the target matrix.
-    fit_inputs <- .nirs4all_role_fit_inputs(expected_steps, train, valid$sample_ids, config, influence)
+    fit_inputs <- .nirs4all_role_fit_inputs(expected_steps, train,
+      c(valid$sample_ids, external$sample_ids), config, influence)
     request <- list(recipe = .nirs4all_role_recipe(.nirs4all_role_native_steps(expected_steps)),
       sample_ids = as.list(train$sample_ids), feature_names = as.list(train$feature_names),
       x = unname(train$X))

@@ -146,6 +146,11 @@ test_that("Core resolves shuffled operands only on the scheduled view", {
   expect_identical(domain(shuffled), estimate)
   for (row in c(f$fit[1], f$valid[1]))
     expect_error(domain(reference, ids[row]), "overlaps the fit or evaluation rows")
+  # An independent target-domain reference must also exclude test IDs
+  # when scoring an external cohort alongside the validation fold.
+  views[["x:validation"]] <- fit_view("nir", ids[18:21], "fold_validation")
+  views[["x:test"]] <- fit_view("nir", ids[22:24], "predict")
+  expect_error(domain(reference, ids[22:24]), "overlaps the fit or evaluation rows")
   reference$sample_ids <- paste0("reference:", seq_along(ids))
   shuffled$sample_ids <- rev(reference$sample_ids)
   rows <- reference$sample_ids[c(7L, 5L, 4L)]
