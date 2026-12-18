@@ -39,7 +39,9 @@ its runtime ABI check, not by its version. The full policy is
 `nirs4all-ecosystem`.
 
 The experimental native project command is independent of SDK snapshots.
-Use a matching Core CLI with the native workspace v1 command and call
+With a Core CLI that provides `workspace-capabilities`, call
+`nirs4all_native_workspace_capabilities()` to list supported operations
+and their `read_only` flags without opening a project. Use
 `nirs4all_native_workspace(path, "list", read_only = TRUE)` to inspect
 a project. The installed cross-language journey and operation fields are
 documented in the [Core guide](https://github.com/GBeurier/nirs4all-core/blob/main/docs/native_workspace.md).

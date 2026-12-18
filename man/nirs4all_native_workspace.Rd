@@ -1,17 +1,19 @@
 \name{nirs4all_native_workspace}
 \alias{nirs4all_native_workspace}
+\alias{nirs4all_native_workspace_capabilities}
 \title{Access an append-only Core project without Python}
 \usage{
+nirs4all_native_workspace_capabilities(
+  cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"))
+
 nirs4all_native_workspace(path, operation, fields = list(), read_only = FALSE,
   methods_library = NULL,
   cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"))
 }
 \arguments{
   \item{path}{Local project directory. Creation requires a new path.}
-  \item{operation}{One of \code{create}, \code{save_recipe}, \code{register},
-    \code{copy_sdk_v5}, \code{restore_sdk_v5},
-    \code{append}, \code{import_experiment}, \code{list}, \code{query}, \code{predict}, \code{backup}, \code{export_run}
-    or \code{export_state}.}
+  \item{operation}{An operation name from
+    \code{names(nirs4all_native_workspace_capabilities()$operations)}.}
   \item{fields}{Named list of operation fields. For append supply
     \code{run_id}, \code{recipe_id} and \code{artifact}, the path to a
     \code{nirs4all_native_multimodal_export} file. For backup supply
@@ -33,15 +35,25 @@ nirs4all_native_workspace(path, operation, fields = list(), read_only = FALSE,
     Core never loads Python refits or updates the source.}
   \item{read_only}{Refuse changes to the catalog.}
   \item{methods_library}{Local Methods library for explicit prediction.}
-  \item{cli}{Core executable providing the native workspace v1 command.}
+  \item{cli}{Core executable providing the native workspace v1 command.
+    Discovery requires its \code{workspace-capabilities} command.}
 }
-\description{Read or update a native project. This command is separate from
+\description{Discover operations supported by the installed Core executable
+without opening a project, or read or update a native project. This API is separate from
 the SDK workspace snapshot reader. Use lists for JSON arrays, including
 singleton arrays. Inspection does not execute controllers.}
-\value{A list with workspace and project identifiers, revision and result.
+\value{Discovery returns a \code{nirs4all.native-workspace-capabilities.v1}
+list with the \code{request_schema} and a named \code{operations} list.
+Each operation's \code{read_only} flag indicates whether it is available
+with \code{read_only = TRUE}. Workspace calls return a list with workspace
+and project identifiers, revision and result.
 The \code{native_json} attribute preserves the original response.}
 \examples{
 \dontrun{
+capabilities <- nirs4all_native_workspace_capabilities()
+names(capabilities$operations)
+capabilities$operations$list$read_only
+
 path <- tempfile()
 nirs4all_native_workspace(path, "create", list(project_id = "fruit"))
 nirs4all_native_workspace(path, "list", read_only = TRUE)

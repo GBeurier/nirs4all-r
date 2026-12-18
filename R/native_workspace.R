@@ -1,3 +1,10 @@
+#' Discover the installed Core workspace operations without opening a project
+#' @export
+nirs4all_native_workspace_capabilities <- function(
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  .nirs4all_workflow_native_call("workspace-capabilities", list(), cli = cli)
+}
+
 #' Access an append-only Core project without the Python snapshot bridge
 #' Set fields$expected_revision to require a specific catalog revision.
 #' @export
