@@ -1,0 +1,21 @@
+#' Prepare a trusted Python runtime from local wheels
+#' @export
+nirs4all_prepare_python_runtime <- function(lock, destination, python, uv, wheelhouse,
+    restore_inventory_sha256 = NULL,
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  .nirs4all_workflow_native_call("runtime-prepare-python",
+    list(destination = destination, python = python, uv = uv, wheelhouse = wheelhouse,
+         restore_inventory_sha256 = restore_inventory_sha256),
+    .nirs4all_pipeline_record(.nirs4all_json(lock)), cli)
+}
+
+#' Prepare a trusted R runtime from a private Linux distribution
+#' @export
+nirs4all_prepare_r_runtime <- function(lock, destination, bundle,
+    restore_inventory_sha256 = NULL,
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  .nirs4all_workflow_native_call("runtime-prepare-r",
+    list(destination = destination, bundle = bundle,
+         restore_inventory_sha256 = restore_inventory_sha256),
+    .nirs4all_pipeline_record(.nirs4all_json(lock)), cli)
+}
