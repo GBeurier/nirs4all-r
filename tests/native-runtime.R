@@ -1,4 +1,35 @@
 library(nirs4all)
+
+# Only check transport here. Core's installed provider journey uses a real R bundle.
+if (.Platform$OS.type == "unix") local({
+  directory <- tempfile("R provider ")
+  dir.create(directory)
+  on.exit(unlink(directory, recursive = TRUE))
+  stub <- file.path(directory, "core cli")
+  writeLines(c("#!/bin/sh", "set -eu",
+               '[ "$#" -eq 7 ] && [ "$1" = runtime-resolve-r ] || exit 1',
+               '[ "$2" = --output ] && [ "$4" = --input ] && [ "$6" = --bundle ] || exit 1',
+               '[ "$7" = "approved R bundle" ] || { echo "bundle refused" >&2; exit 1; }',
+               'cat "$5" > "$0.input"', 'cat "$0.lock" > "$3"'), stub)
+  Sys.chmod(stub, "0755")
+  request <- list(schema = "nirs4all.r-requirements.v1", inventory_sha256 = strrep("a", 64),
+                  version = list(min = "4.3.0", before = "4.5.0"),
+                  packages = list(jsonlite = list(min = "1.0", before = "3.0")))
+  lock <- list(schema = "nirs4all.r-library.v1", inventory_sha256 = request$inventory_sha256,
+               version = "4.4.3", packages = list(jsonlite = "2.0.0", digest = "0.6.39"))
+  json <- as.character(jsonlite::toJSON(lock, auto_unbox = TRUE))
+  writeLines(json, paste0(stub, ".lock"))
+  resolved <- nirs4all_resolve_r_runtime(request, "approved R bundle", cli = stub)
+  stopifnot(identical(jsonlite::fromJSON(paste0(stub, ".input"), simplifyVector = FALSE), request),
+            identical(structure(resolved, native_json = NULL), lock),
+            identical(attr(resolved, "native_json"), json))
+  raw <- as.character(jsonlite::toJSON(request, auto_unbox = TRUE, pretty = TRUE))
+  stopifnot(identical(nirs4all_resolve_r_runtime(raw, "approved R bundle", cli = stub), resolved),
+            identical(paste(readLines(paste0(stub, ".input")), collapse = "\n"), raw))
+  failed <- try(nirs4all_resolve_r_runtime(request, "other", cli = stub), silent = TRUE)
+  stopifnot(inherits(failed, "try-error"), grepl("bundle refused", failed))
+})
+
 cli <- Sys.getenv("NIRS4ALL_CORE_CLI")
 fixture <- Sys.getenv("NIRS4ALL_WORKFLOW_DATASET")
 if (nzchar(cli) && nzchar(fixture)) {

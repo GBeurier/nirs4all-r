@@ -1,17 +1,24 @@
 \name{nirs4all_prepare_runtime}
 \alias{nirs4all_resolve_python_runtime}
+\alias{nirs4all_resolve_r_runtime}
 \alias{nirs4all_prepare_python_runtime}
 \alias{nirs4all_prepare_r_runtime}
-\title{Resolve Python wheels or prepare a trusted local runtime with Core}
+\title{Resolve or prepare a trusted local Python or R runtime with Core}
 \description{
-Resolve local wheels offline on POSIX without importing them. Review the
-resulting Python lock before using it for preparation.
+Resolve local Python wheels offline on POSIX without importing them.
+On Linux, Core checks the R distribution against its preapproved inventory
+before running the bundled \code{Rscript --vanilla} to check version bounds.
+Resolution downloads and installs nothing. Review the resulting lock before
+using it for preparation.
 Explicitly prepare or reuse a Python environment on POSIX or an R
 distribution on Linux. Only supply trusted inputs. Preparation runs local
 tools and can import Python modules or load R namespaces.
 }
 \usage{
 nirs4all_resolve_python_runtime(requirements, python, uv, wheelhouse,
+  cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"))
+
+nirs4all_resolve_r_runtime(requirements, bundle,
   cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"))
 
 nirs4all_prepare_python_runtime(lock, destination, python, uv, wheelhouse,
@@ -23,8 +30,14 @@ nirs4all_prepare_r_runtime(lock, destination, bundle,
   cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive"))
 }
 \arguments{
-  \item{requirements}{A \code{nirs4all.python-requirements.v1} request as
-    JSON text or a named list. Supply \code{python_sha256}, \code{uv_sha256},
+  \item{requirements}{JSON text or a named list. For
+    \code{nirs4all.r-requirements.v1}, supply the approved
+    \code{inventory_sha256}, a \code{version} range for R and a
+    \code{packages} mapping of package names to version ranges.
+    R compares each range using inclusive \code{min} and exclusive
+    \code{before} version strings.
+    For \code{nirs4all.python-requirements.v1}, supply
+    \code{python_sha256}, \code{uv_sha256},
     \code{packages} mapping normalized distribution names to version
     constraints, and \code{imports} as a list of module names.}
   \item{lock}{A \code{nirs4all.python-wheels.v2}, original v1 or
@@ -42,13 +55,24 @@ nirs4all_prepare_r_runtime(lock, destination, bundle,
   \item{cli}{Path to a Core executable with the requested provider.}
 }
 \value{
-Resolution returns a \code{nirs4all.python-wheels.v2} lock as a named list.
+Resolution returns a \code{nirs4all.python-wheels.v2} or
+\code{nirs4all.r-library.v1} lock as a named list. The R lock records
+the exact R version and all package versions in the approved bundle.
 Preparation returns a list with \code{resolution_sha256}, \code{installation},
 \code{inventory} and \code{reused}. The \code{native_json} attribute
 preserves the original JSON. The installation includes local paths.
 }
 \examples{
 \dontrun{
+requirements <- list(
+  schema = "nirs4all.r-requirements.v1",
+  inventory_sha256 = readLines("approved-inventory.sha256", n = 1L),
+  version = list(min = "4.3.0", before = "4.5.0"),
+  packages = list(jsonlite = list(min = "1.0", before = "3.0")))
+candidate <- nirs4all_resolve_r_runtime(requirements, "r-distribution")
+candidate$packages
+
+# After reviewing and approving the lock
 lock <- paste(readLines("trusted-r-lock.json"), collapse = "\n")
 receipt <- nirs4all_prepare_r_runtime(lock, "private-cache", "r-distribution")
 receipt$inventory$lock_sha256

@@ -7,6 +7,14 @@ nirs4all_resolve_python_runtime <- function(requirements, python, uv, wheelhouse
     .nirs4all_pipeline_record(.nirs4all_json(requirements)), cli)
 }
 
+#' Resolve an approved local R distribution to an exact lock for review
+#' @export
+nirs4all_resolve_r_runtime <- function(requirements, bundle,
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  .nirs4all_workflow_native_call("runtime-resolve-r", list(bundle = bundle),
+    .nirs4all_pipeline_record(.nirs4all_json(requirements)), cli)
+}
+
 #' Prepare a trusted Python runtime from local wheels
 #' @export
 nirs4all_prepare_python_runtime <- function(lock, destination, python, uv, wheelhouse,
