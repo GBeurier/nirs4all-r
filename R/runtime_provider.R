@@ -28,3 +28,12 @@ nirs4all_prepare_r_runtime <- function(lock, destination, bundle,
          restore_inventory_sha256 = restore_inventory_sha256),
     .nirs4all_pipeline_record(.nirs4all_json(lock)), cli)
 }
+
+#' Explicitly restore approved installations for one retained training run
+#' @export
+nirs4all_restore_runtimes <- function(workspace, request, destination,
+    cli = Sys.getenv("NIRS4ALL_CORE_CLI", "nirs4all-core-archive")) {
+  .nirs4all_workflow_native_call("runtime-restore",
+    list(workspace = workspace, destination = destination),
+    .nirs4all_pipeline_record(.nirs4all_json(request)), cli)
+}
