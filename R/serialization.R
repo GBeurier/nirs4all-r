@@ -108,7 +108,7 @@ nirs4all_load <- function(file) {
 #' @export
 nirs4all_export_native_model <- function(object) {
   if (!inherits(object, "nirs4all_fitted") ||
-      !(object$learner$format %in% c("n4mm", "n4mm_affine")))
+      !isTRUE(object$learner$format %in% c("n4mm", "n4mm_affine")))
     stop("only a native n4m pipeline can be exported", call. = FALSE)
   recipe <- structure(list(steps = object$steps, learner = object$learner),
                       class = "nirs4all_pipeline")

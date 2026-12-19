@@ -77,6 +77,8 @@ pipeline <- nirs4all_pipeline(learner = local)
 fit <- nirs4all_fit(pipeline, masked, y)
 stopifnot(identical(seen$fit, masked), identical(nirs4all_preprocess(fit, masked), masked),
           identical(nirs4all_predict(fit, masked), rep(mean(y), n)), identical(seen$predict, masked))
+refused(nirs4all_export_native_model(fit), "only a native n4m pipeline can be exported",
+        "custom controller native export")
 retrained <- nirs4all_retrain(fit, masked, y + 1)
 stopifnot(identical(nirs4all_predict(retrained, masked), rep(mean(y + 1), n)))
 refused(nirs4all_fit(nirs4all_pipeline(list(nirs4all_snv()), local), masked, y),
