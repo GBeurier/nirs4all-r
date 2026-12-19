@@ -5,7 +5,7 @@
 License: `CeCILL-2.1 OR AGPL-3.0-or-later` (your choice; R: `CeCILL-2.1 | AGPL (>= 3)`),
 with an optional commercial license (<nirs4all-admin@cirad.fr>); see `LICENSING.md`
 and `THIRD_PARTY_NOTICES.md`. R-universe builds this package from `nirs4all-r`.
-Version 0.11.0 targets the R `n4m` 1.10 series (required lower bound 1.10.0),
+Version 0.11.1 targets the R `n4m` 1.10 series (required lower bound 1.10.0),
 DAG-ML 0.12, DAG-ML-Data 0.3 and Core 0.10. The package has not been
 submitted to CRAN. See [`NEWS.md`](NEWS.md) for the numerical changes,
 profiles and their limits.
@@ -562,9 +562,15 @@ Use `nirs4all_dag_predict(outcome, new_X)` for independent samples after the
 refit. It verifies the winning model and transform artifacts' SHA-256
 fingerprints before loading them and enforces the model's training feature
 order. A native-only raw bundle predicts after transfer to a fresh R process
-without its original `workdir`; RDS-backed pipelines still require that
-directory and trusted sidecars. This prediction runs locally, not as a
-new DAG-ML phase, and it does not create a test score.
+without its original `workdir`. RDS-backed pipelines require their trusted
+sidecars. Prediction runs locally and leaves the campaign scores unchanged.
+
+For a packaged `mlr3` regression winner fitted with R SDK 0.11.1 or later,
+use `nirs4all_dag_export(outcome, "winner.n4a")` to move the predictor to
+another trusted R installation. The [two-band learner example](docs/examples/packaged-learner/README.md)
+checks validation predictions, removes the training directory and reopens
+the archive with fitting disabled. The archive requires the recorded R
+platform and package versions. Core can inspect it without running R code.
 
 This is a fixed candidate grid, not nested CV or adaptive hyperparameter
 search. Its selected OOF score is optimistic if reported as an unbiased

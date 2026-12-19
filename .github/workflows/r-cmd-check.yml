@@ -40,6 +40,8 @@ jobs:
           extra-packages: |
             any::rcmdcheck
             any::testthat
+            any::dagml
+            any::mlr3
             local::${{ runner.temp }}/n4m_1.10.0.tar.gz
       - name: Check the installed Methods engine
         shell: Rscript {0}
@@ -48,7 +50,11 @@ jobs:
                     identical(as.integer(n4m::n4m_abi_version()), c(2L, 31L, 0L)))
       - name: Install published Core and Methods for mandatory portable, role and selector checks
         run: |
+          export CARGO_TARGET_DIR="$RUNNER_TEMP/r-owner-build"
           cargo install nirs4all --version '~0.10' --locked --debug --bin nirs4all-core-archive
+          cargo install dag-ml-cli --version '~0.12.1' --locked --debug
+          echo "NIRS4ALL_DAGML_CLI=$(command -v dag-ml-cli)" >> "$GITHUB_ENV"
+          echo "NIRS4ALL_REQUIRE_R_REPLAY=1" >> "$GITHUB_ENV"
           python3 -m pip install --only-binary=:all: --no-deps --target "$RUNNER_TEMP/methods" 'nirs4all-methods>=1.10,<1.11'
           library=$(realpath -e "$RUNNER_TEMP/methods/n4m/lib/libn4m.so")
           echo "NIRS4ALL_CORE_CLI=$(command -v nirs4all-core-archive)" >> "$GITHUB_ENV"
@@ -58,6 +64,12 @@ jobs:
           echo "NIRS4ALL_REQUIRE_CORE_PORTABLE=1" >> "$GITHUB_ENV"
           echo "NIRS4ALL_REQUIRE_R_ROLE_ADAPTER=1" >> "$GITHUB_ENV"
           echo "NIRS4ALL_TEST_NATIVE_WORKSPACE=1" >> "$GITHUB_ENV"
+      - name: Replay an installed learner without its training directory
+        run: |
+          mkdir "$RUNNER_TEMP/replay-lib"
+          R CMD INSTALL --library="$RUNNER_TEMP/replay-lib" .
+          cd docs/examples/packaged-learner
+          R_LIBS="$RUNNER_TEMP/replay-lib${R_LIBS:+:$R_LIBS}" sh qualify.sh
       - uses: r-lib/actions/check-r-package@v2
         with:
           args: 'c("--no-manual")'

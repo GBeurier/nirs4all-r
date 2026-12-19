@@ -546,6 +546,9 @@ record_result <- function(task, raw_line) {
                          size_bytes = as.integer(file.info(artifact_path)$size),
                          plugin = "nirs4all-r",
                          plugin_version = as.character(utils::packageVersion("nirs4all")))
+        if (identical(fitted$learner$spec$learner, "mlr3"))
+          # data$X is the original graph input even when matrices$train is transformed.
+          nirs4all:::.nirs4all_record_mlr3(fitted$state, artifact, data$X)
       } else {
         writeBin(native, native_path)
         assign(artifact_id, native, envir = raw_payloads)

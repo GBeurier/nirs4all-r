@@ -1,3 +1,14 @@
+# nirs4all 0.11.1
+
+- Transfer a packaged mlr3 regression refit in a Core V1 archive. Inspect
+  the declaration without loading the model, then import an approved
+  archive in a matching R installation. A new example tests the selected
+  refit after deleting the training directory.
+- Native model export now reports an explicit refusal for a fitted
+  callback. Existing native N4MM exports keep their original format.
+- The qualification runner now reports missing optional Methods backends
+  for direct R comparisons.
+
 # nirs4all 0.11.0
 
 - Portable pipelines require the Core 0.10 series. Kennard-Stone now uses

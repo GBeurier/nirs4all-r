@@ -4,6 +4,7 @@
 - [Coding agent instructions](../AGENT_OPERATIONS.md)
 - [Portable runner profiles](PORTABLE_RUNNER_PROFILES.md)
 - [Trained pipeline envelopes](PORTABLE_TRAINED_PIPELINES.md)
+- [Package an mlr3 learner, test its folds and reopen it in a fresh R process](examples/packaged-learner/README.md)
 
 ## Find Core and inspect a project
 

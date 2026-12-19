@@ -449,6 +449,8 @@ nirs4all_dag_predict <- function(outcome, X) {
     stop("Native DAG artifact verification requires digest", call. = FALSE)
   if (!is.list(outcome) || !is.list(outcome$bundle))
     stop("outcome must be a persisted native nirs4all DAG result", call. = FALSE)
+  if (!is.null(outcome$replay_declaration))
+    .nirs4all_check_replay_runtime(outcome$replay_declaration$runtime)
   records <- outcome$bundle$refit_artifacts
   if (!is.list(records) || !length(records) ||
       !all(vapply(records, function(record) is.list(record$artifact), logical(1))))

@@ -6,7 +6,7 @@
 nirs4all_dag_predict(outcome, X)
 }
 \arguments{
-\item{outcome}{Result of \code{nirs4all_dag_cv_refit_predict()}. RDS-backed results need their persistent workdir; native-only raw bundles do not.}
+\item{outcome}{Result of \code{nirs4all_dag_cv_refit_predict()} or \code{\link{nirs4all_dag_import}}. Keep the original or restored workdir for RDS-backed results.}
 \item{X}{Finite numeric samples-by-features matrix or a \code{nirs4all_dataset} from \code{nirs4all_from_formats()}.}
 }
 \value{Numeric regression predictions or factor class predictions in input row order.}
