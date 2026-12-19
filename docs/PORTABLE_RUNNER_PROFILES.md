@@ -50,7 +50,13 @@ that always used raw distances fail this check. Exact
 execution, including `n4m:preprocessing.scaling.standard_scale`. This does
 not extend the local fitted R pipeline constructor.
 
-Core delegates variant generation, RMSE scoring and first-tie selection to DAG-ML. R keeps its source-level refusals (Kennard-Stone `test_size` only, so
+For a single continuous target, `n4m:splitters.spxy` combines X distances
+at the same declared position with distances between calibration targets.
+Its validation labels participate in sample selection by design. Keep an
+independent test set outside the calibration cohort. The default holdout
+fraction is 0.25. Classification and grouped SPXY require other profiles.
+
+Core delegates variant generation, RMSE scoring and first-tie selection to DAG-ML. R keeps its source-level refusals (Kennard-Stone and SPXY `test_size` only, so
 `n_train` is refused; Savitzky–Golay `delta = 1` only; accepted SNV `ddof`,
 `with_mean`, `with_std` and PLS `algo`, `center_*`, `scale_*`) and projects the
 owner result into the existing fields (`name`, `rows`, `cols`, `split` with

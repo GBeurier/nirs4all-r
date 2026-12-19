@@ -266,7 +266,8 @@
 .nirs4all_check_split_position <- function(splitter, owner) {
   count <- splitter$distance_prefix_length
   if (!is.null(count) && !identical(count, owner$splitter$distance_prefix_length))
-    stop("Core must support the declared preprocessing order before Kennard-Stone",
+    stop("Core must support the declared preprocessing order before ",
+         if (identical(splitter$type, "SPXY")) "SPXY" else "Kennard-Stone",
          call. = FALSE)
 }
 

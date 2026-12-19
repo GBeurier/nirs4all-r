@@ -112,6 +112,20 @@ stopifnot(!setequal(centered$test, split$test),
           identical(after$split$trainIndices, as.integer(centered$train)),
           identical(after$split$testIndices, as.integer(centered$test)))
 
+# SPXY combines the declared X representation with calibration targets.
+for (position in 1:2) {
+  joint <- if (position == 1L) recipe() else middle
+  joint$pipeline[[position]]$class <- "n4m:splitters.spxy"
+  coordinates <- if (position == 1L) X else X - rowMeans(X)
+  direct <- nirs4all_native_split(nirs4all_native_splitter("spxy", test_size = 0.3),
+    coordinates, y, sample_ids = paste0("s", seq_len(nrow(X))))
+  actual <- run(joint, list(X = X, y = y))
+  stopifnot(identical(actual$split$kind, "SPXY"),
+            identical(actual$split$trainIndices, as.integer(direct$train - 1L)),
+            identical(actual$split$testIndices, as.integer(direct$test - 1L)),
+            max(abs(actual$targets - y[direct$test])) < 1e-10)
+}
+
 # An opaque catalog preprocessing step is handled by the owner at both stages.
 scaled <- middle
 scaled$pipeline[[1L]] <- list(class = "n4m:preprocessing.scaling.standard_scale")

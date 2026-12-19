@@ -3,7 +3,9 @@
 .nirs4all_portable_classes <- list(
   kennard_stone = c("nirs4all.operators.splitters.KennardStoneSplitter",
                     "nirs4all.operators.splitters.splitters.KennardStoneSplitter",
-                    "n4m.KennardStone", "splitters.kennard_stone"),
+                    "n4m.KennardStone", "splitters.kennard_stone",
+                    "n4m:splitters.kennard_stone"),
+  spxy = c("n4m.SPXY", "splitters.spxy", "n4m:splitters.spxy"),
   snv = c("nirs4all.operators.transforms.SNV",
           "nirs4all.operators.transforms.StandardNormalVariate",
           "nirs4all.operators.transforms.scalers.StandardNormalVariate",
@@ -515,6 +517,9 @@ nirs4all_portable_components <- function(step) {
 nirs4all_parse_execution_plan <- function(source, core_cli = NULL) {
   plan <- nirs4all_portable_parse_source(source)
   plan$profile <- .nirs4all_portable_profile(plan)
+  if (identical(plan$splitter$type, "SPXY") &&
+      plan$profile$name %in% .nirs4all_portable_classification_profiles)
+    stop("SPXY requires one continuous regression target", call. = FALSE)
   plan$admission <- "source_preflight"
   if (!is.null(core_cli)) {
     plan$owner <- .nirs4all_portable_owner_call("portable-pipeline-plan",
@@ -568,14 +573,17 @@ nirs4all_portable_parse_source <- function(source) {
     class_name <- step$class
     if (is.character(class_name) && length(class_name) == 1L) {
       params <- nirs4all_portable_or(step$params, list())
-      if (class_name %in% .nirs4all_portable_classes$kennard_stone) {
-        params <- nirs4all_portable_allowed_params(params, "test_size", "Kennard-Stone")
+      spxy <- class_name %in% .nirs4all_portable_classes$spxy
+      if (spxy || class_name %in% .nirs4all_portable_classes$kennard_stone) {
+        params <- nirs4all_portable_allowed_params(params, "test_size",
+          if (spxy) "SPXY" else "Kennard-Stone")
         if (!is.null(splitter) || length(augmentations))
           stop("splitter must precede train augmentation and appear only once",
                call. = FALSE)
         size <- nirs4all_portable_number(params$test_size, 0.25, "test_size")
         if (size <= 0 || size >= 1) stop("test_size must be between zero and one", call. = FALSE)
-        splitter <- list(type = "KennardStone", params = list(test_size = size))
+        splitter <- list(type = if (spxy) "SPXY" else "KennardStone",
+                         params = list(test_size = size))
         if (length(preprocessing))
           splitter$distance_prefix_length <- length(preprocessing)
       } else if (class_name %in% .nirs4all_portable_classes$snv) {
