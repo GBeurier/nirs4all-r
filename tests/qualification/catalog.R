@@ -32,14 +32,16 @@ numerical <- function(op, d) {
       r$reference_ids <- paste0("b", 0:3)
       r
     },
-    model_selection.fanova = {
-      r <- fanova(x, y, c(0,2), matrix(c(0,0,1,1), 2), background, target,
-                  num_trees=12, seed="9007199254740993")
-      r$pair_effects <- matrix(flat(r$pair_effects), ncol=2, byrow=TRUE)
-      r
-    },
+    model_selection.fanova = fanova(x, y, c(0,2), matrix(c(0,0,1,1), 2),
+      background, target, num_trees=12, seed="9007199254740993"),
     model_selection.mixed_effects = mixed_effects(x, y,
       matrix(unlist(d$groups), ncol=2, byrow=TRUE), reml=op$reml))
+  if (identical(result$state, "unavailable")) {
+    stop(op$method_id, " unavailable in R n4m: ", result$reason, call. = FALSE)
+  }
+  if (op$method_id == "model_selection.fanova") {
+    result$pair_effects <- matrix(flat(result$pair_effects), ncol=2, byrow=TRUE)
+  }
   if (!is.null(result$attributions)) {
     result$n_groups <- dim(result$attributions)[2]
     result$attributions <- flat(result$attributions)
