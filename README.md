@@ -5,14 +5,14 @@
 License: `CeCILL-2.1 OR AGPL-3.0-or-later` (your choice; R: `CeCILL-2.1 | AGPL (>= 3)`),
 with an optional commercial license (<nirs4all-admin@cirad.fr>); see `LICENSING.md`
 and `THIRD_PARTY_NOTICES.md`. R-universe builds this package from `nirs4all-r`.
-Version 0.10.0 targets the R `n4m` 1.10 series (required lower bound 1.10.0),
-DAG-ML 0.12, DAG-ML-Data 0.3 and Core 0.9. The package has not been
+Version 0.11.0 targets the R `n4m` 1.10 series (required lower bound 1.10.0),
+DAG-ML 0.12, DAG-ML-Data 0.3 and Core 0.10. The package has not been
 submitted to CRAN. See [`NEWS.md`](NEWS.md) for the numerical changes,
 profiles and their limits.
 
 ## Get started
 
-Once the 0.10 series and its dependencies are available for your platform
+Once the 0.11 series and its dependencies are available for your platform
 on [R-universe](https://gbeurier.r-universe.dev), install the R package and
 check which upstream packages this R session can load.
 
@@ -24,11 +24,14 @@ packageVersion("nirs4all")
 nirs4all_upstreams()
 ```
 
-Upgrading from 0.9? Check the separate [Core executable and workspace
+Upgrading from 0.10? Portable Kennard-Stone now uses the preprocessing
+steps before the splitter. Put the splitter first to keep raw distances.
+See [portable holdouts](docs/PORTABLE_RUNNER_PROFILES.md) for split order
+and SPXY. Check the separate [Core executable and workspace
 commands](docs/README.md#find-core-and-inspect-a-project) before opening a
 project. See [SDK Store v5](docs/README.md#copy-an-sdk-store-v5) to compare
 a closed history and [mixed R roles](docs/README.md#prepare-a-mixed-r-role)
-to prepare a worker. For regression DAG adapters, REFIT now returns
+to prepare a worker. For regression DAG adapters, REFIT returns
 full-training truth and a distinct test block when an external view is present.
 
 ## Version constraints
@@ -46,8 +49,8 @@ alone do not establish which optional packages were tested together.
 Moving to a new minor series requires explicit qualification and a consumer
 decision recorded in `NEWS.md`. The exact cohort an installation receives comes from the
 R-universe build and the release order. Core CLI and Python Core target the
-0.9 series. The optional DAG CLI targets 0.12. Optional Python snapshot
-access targets the full SDK 1.8 series (`>=1.8.0`). Local R fit and
+0.10 series. The optional DAG CLI targets 0.12. Optional Python snapshot
+access targets the full SDK 1.9 series (`>=1.9.0`). Local R fit and
 prediction do not require the Python snapshot bridge.
 The native `n4m` library is accepted by
 its runtime ABI check, not by its version. The full policy is
@@ -723,7 +726,7 @@ prediction <- nirs4all_core_archive_predict(
 )
 ```
 
-Use the selected `nirs4all-core-archive` 0.9 series, `dag-ml-cli` 0.12 series
+Use the selected `nirs4all-core-archive` 0.10 series, `dag-ml-cli` 0.12 series
 and R `n4m` 1.10 series for this optional replay route. Core validates
 the V1 container, resolves the entrypoint and passes the selected signed package bytes to DAG-ML; DAG-ML hydrates
 the state, schedules PREDICT and releases it through the persistent R process

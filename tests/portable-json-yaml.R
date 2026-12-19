@@ -54,6 +54,20 @@ failure <- tryCatch(nirs4all_expand_portable_pipelines(split_recipe,
 stopifnot(inherits(failure, "error"),
           grepl("duplicate", conditionMessage(failure), ignore.case = TRUE))
 
+# Source preflight preserves the distance prefix even without the Core CLI.
+spxy <- list(pipeline = list(list(class = "n4m.SNV"), list(class = "n4m.SPXY"),
+  list(model = list(class = "n4m.PLS"))))
+for (source in list(jsonlite::toJSON(spxy, auto_unbox = TRUE), yaml::as.yaml(spxy))) {
+  plan <- nirs4all_parse_execution_plan(source)
+  stopifnot(identical(plan$splitter, list(type = "SPXY", params = list(test_size = 0.25),
+                                         distance_prefix_length = 1L)))
+}
+spxy$pipeline[[3L]]$model <- list(class = "n4m.SparsePLSDA",
+                                   params = list(sparsity_lambda = 0.1))
+failure <- tryCatch(nirs4all_parse_execution_plan(spxy), error = identity)
+stopifnot(inherits(failure, "error"),
+          grepl("SPXY requires one continuous regression target", conditionMessage(failure)))
+
 contract <- jsonlite::fromJSON(system.file(
   "extdata", "execution_contract_cases.json", package = "nirs4all",
   mustWork = TRUE), simplifyVector = FALSE)

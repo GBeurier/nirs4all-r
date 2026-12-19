@@ -7,12 +7,12 @@
 
 ## Find Core and inspect a project
 
-R package 0.10 targets Core 0.9 and DAG-ML 0.12. Install the separate
+R package 0.11 targets Core 0.10 and DAG-ML 0.12. Install the separate
 `nirs4all-core-archive` executable for native workflows. On a host with
 Rust and the published Core crate, the installation command is
 
 ```sh
-cargo install nirs4all --version '~0.9' --locked --bin nirs4all-core-archive
+cargo install nirs4all --version '~0.10' --locked --bin nirs4all-core-archive
 ```
 
 Put its directory on `PATH` or set `NIRS4ALL_CORE_CLI` to the executable's
@@ -61,14 +61,14 @@ the checkpointed database and file digests. Source attempts retain their
 statuses separately from native runs. This operation does not load Python
 refits or qualify individual prediction arrays. For SDK array checks use
 `nirs4all workspace copy-v5 sdk-store --output checked --project-id pilot`
-from the full Python SDK 1.8 with a fresh destination.
+from the full Python SDK 1.9 with a fresh destination.
 
 For queries or prediction with `nirs4all_open_workspace()`, supply a
 portable SDK snapshot with a `workspace.json` index and native sessions.
 Restoring a Store v5 does not create that index. See
 `?nirs4all_open_workspace`. That bridge needs R package `processx` and
-`NIRS4ALL_WORKSPACE_PYTHON` pointing to Python 3.11+ with the full SDK
-and Python Core 0.9.
+`NIRS4ALL_WORKSPACE_PYTHON` pointing to Python 3.11+ with the full SDK 1.9
+and Python Core 0.10.
 
 ## Prepare a mixed R role
 
@@ -87,9 +87,9 @@ request with `nirs4all_bind_training_runtimes()`. For a retained run, see
 `?nirs4all_restore_runtimes`. The host supplies trusted paths and controls
 dispatch. A project receipt alone gives no authority to run code.
 
-## Catalog workflows in 0.10
+## Catalog workflows
 
-Set `NIRS4ALL_CORE_CLI` to the Core 0.9 executable and `N4M_LIBRARY_PATH`
+Set `NIRS4ALL_CORE_CLI` to the Core 0.10 executable and `N4M_LIBRARY_PATH`
 to a Methods 1.10 library. For chart requests supply its SHA-256 in
 `N4M_EXPECTED_LIBRARY_SHA256`. Full catalog builds enable RFR and MIXEFF.
 With a regression IO dataset package in `dataset`, run

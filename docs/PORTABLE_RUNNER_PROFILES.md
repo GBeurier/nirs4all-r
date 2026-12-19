@@ -16,8 +16,8 @@ profiles; other platforms and unlisted execution paths are outside that scope.
 A recipe whose parsed profile is a linear chain of n4m preprocessing steps
 (SNV, Savitzky–Golay, LSNV, RNV, area normalization, detrend, MSC, EMSC, SPA,
 `n4m.Selector`) ending in PLS or an affine `n4m.*` regressor, with an optional
-Kennard-Stone holdout and an inclusive component sweep, runs through the Core
-CLI (`nirs4all-core-archive`):
+Kennard-Stone or SPXY holdout and an inclusive component sweep, runs through
+the Core 0.10 CLI (`nirs4all-core-archive`):
 
 - `nirs4all_run_portable_pipeline(source, dataset)` → `portable-pipeline-run`
   (requires the Methods library);

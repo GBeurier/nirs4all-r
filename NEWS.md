@@ -1,3 +1,18 @@
+# nirs4all 0.11.0
+
+- Portable pipelines require the Core 0.10 series. Kennard-Stone now uses
+  the spectra at its declared position. A preprocessing step before the
+  splitter can change the selected rows, scores and winner. To keep raw
+  distances, put the splitter first. Re-run affected recipes before
+  comparing results.
+- Use `n4m.SPXY` for one continuous target. Its holdout design uses
+  calibration labels, so reserve an independent test set. Core discards
+  temporary preprocessing statistics and fits the model on training rows.
+  Holdout results expose the design in `splitter` alongside the ordered
+  indices in `split`.
+- The optional Python snapshot bridge targets SDK 1.9 with Python Core 0.10.
+  The R Methods and DAG-ML series remain 1.10 and 0.12.
+
 # nirs4all 0.10.0
 
 - XGBoost classifiers request a sample-by-class probability matrix

@@ -356,14 +356,23 @@ stopifnot(inherits(error, "nirs4all_portable_owner_refusal"),
           file.exists(file.path(capture, "args")))
 reset(); write_response()
 
-# Older no-fit replies omit the splitter position. Never send data for that run.
+# A missing or incorrect splitter position must fail before any data is sent.
 after <- linear
 after$pipeline <- after$pipeline[c(1L, 3L, 2L, 4L)]
-error <- failure(nirs4all_run_portable_pipeline(after, list(X = X, y = y),
-  core_cli = stub, methods_library = library_file))
-stopifnot(inherits(error, "error"), grepl("preprocessing order", conditionMessage(error)),
-          !"dataset" %in% names(request()))
-reset()
+for (kind in c("KennardStone", "SPXY")) {
+  after$pipeline[[3L]]$class <- paste0("n4m.", kind)
+  plan_response$splitter$type <- kind
+  for (count in list(NULL, 2L)) {
+    plan_response$splitter$distance_prefix_length <- count
+    write_response(plan_response)
+    reset()
+    error <- failure(nirs4all_run_portable_pipeline(after, list(X = X, y = y),
+      core_cli = stub, methods_library = library_file))
+    stopifnot(inherits(error, "error"), grepl("preprocessing order", conditionMessage(error)),
+              !"dataset" %in% names(request()))
+  }
+}
+reset(); write_response()
 
 # 8. Owner failure and unavailability are errors: no local rerun, no reroute.
 write(9L, file.path(capture, "exit"))

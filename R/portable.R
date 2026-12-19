@@ -916,7 +916,7 @@ nirs4all_portable_dataset <- function(dataset, classification = FALSE) {
 #'
 #' The declared profile name is derived from the recipe before any execution. Linear
 #' regression recipes (n4m preprocessing chain, PLS including `opls_nipals`, or
-#' an affine n4m model, optional Kennard-Stone holdout) and SparsePLS-DA
+#' an affine n4m model, optional Kennard-Stone or SPXY holdout) and SparsePLS-DA
 #' classification recipes are admitted, split, fitted, scored and selected by the
 #' Core owner operation `portable-pipeline-run` (DAG single-holdout bank or its
 #' training sibling, Methods kernels); R only serializes the complete original
@@ -941,6 +941,9 @@ nirs4all_portable_dataset <- function(dataset, classification = FALSE) {
 #' owner-executed; combinations no owner
 #' profile admits (augmentation with a branch) are refused by the portable
 #' grammar. There is no local runner.
+#' Core 0.10 uses the preprocessing steps before the splitter to compute X
+#' distances. Place the splitter first for raw X. SPXY also uses calibration
+#' labels and requires one continuous regression target.
 #' See `docs/PORTABLE_RUNNER_PROFILES.md`. Selection on the holdout is *not* an
 #' independent test estimate; without a splitter the scope is `training`. For
 #' general CV/OOF/refit use [nirs4all_dag_cv_refit_predict()].
@@ -956,6 +959,8 @@ nirs4all_portable_dataset <- function(dataset, classification = FALSE) {
 #' @return Split indices (zero-based, owner order), per-variant predictions and
 #'   RMSE or accuracy, the selected variant, targets, `evaluation`, and the
 #'   declared `profile`; owner runs add `mode`, `identities` and `owner`.
+#'   For a holdout, `splitter` records the design. Its optional
+#'   `distance_prefix_length` counts preceding preprocessing steps.
 #' @export
 nirs4all_run_portable_pipeline <- function(source, dataset, core_cli = NULL,
                                            methods_library = NULL) {

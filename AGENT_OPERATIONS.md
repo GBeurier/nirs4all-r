@@ -28,7 +28,7 @@ Rscript tests/trained-spa-cross-language.R
 Rscript tests/trained-n4m-selectors.R
 Rscript tests/trained-affine-v5.R
 R CMD build .
-_R_CHECK_FORCE_SUGGESTS_=false R CMD check --no-manual nirs4all_0.9.0.tar.gz
+_R_CHECK_FORCE_SUGGESTS_=false R CMD check --no-manual nirs4all_0.11.0.tar.gz
 ```
 
 Check training IDs, factor order, singleton arrays, exact integer transport
