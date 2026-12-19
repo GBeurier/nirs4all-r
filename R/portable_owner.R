@@ -254,6 +254,7 @@
        mode = response$mode, identities = response$identities, owner = response$owner,
        profile = list(name = response$profile,
                       owner_profile = response$owner_profile))
+  if (!is.null(response$splitter)) result$splitter <- response$splitter
   if (classification) {
     result$unseen_validation_classes <- need(response$unseen_validation_classes,
                                              "unseen_validation_classes")

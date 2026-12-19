@@ -61,6 +61,10 @@ Core delegates variant generation, RMSE scoring and first-tie selection to DAG-M
 `with_mean`, `with_std` and PLS `algo`, `center_*`, `scale_*`) and projects the
 owner result into the existing fields (`name`, `rows`, `cols`, `split` with
 zero-based ordered indices, `variants`, `selected`, `targets`, `evaluation`).
+For a holdout, Core also returns the design in `result$splitter` with
+`type`, `params$test_size` and, for preprocessed distances, the number of
+preceding steps in `distance_prefix_length`. An absent count means raw X.
+Training without a holdout omits `splitter`.
 Added fields: `profile`, `mode`, `identities`, `owner`, and per-variant `params`,
 `ordinal`, `variant_id`. Evaluation is selection-validation (`independent_test`
 is `FALSE`) with a splitter and `training` without one. No winner is refit and no

@@ -109,6 +109,7 @@ stopifnot(identical(admission$owner$splitter$distance_prefix_length, 1L))
 centered <- n4m::kennard_stone_split(X - rowMeans(X), test_size = 0.3, zero_based = TRUE)
 after <- run(middle, list(X = X, y = y))
 stopifnot(!setequal(centered$test, split$test),
+          identical(after$splitter, admission$owner$splitter),
           identical(after$split$trainIndices, as.integer(centered$train)),
           identical(after$split$testIndices, as.integer(centered$test)))
 
@@ -121,6 +122,9 @@ for (position in 1:2) {
     coordinates, y, sample_ids = paste0("s", seq_len(nrow(X))))
   actual <- run(joint, list(X = X, y = y))
   stopifnot(identical(actual$split$kind, "SPXY"),
+            identical(actual$splitter$type, "SPXY"),
+            identical(actual$splitter$params$test_size, 0.3),
+            identical(actual$splitter$distance_prefix_length, if (position == 2L) 1L),
             identical(actual$split$trainIndices, as.integer(direct$train - 1L)),
             identical(actual$split$testIndices, as.integer(direct$test - 1L)),
             max(abs(actual$targets - y[direct$test])) < 1e-10)
@@ -139,6 +143,7 @@ refused(run(scaled, list(X = X, y = y)), "preprocessing.unknown")
 # 3. No splitter: training mode, all rows, no OOF or independent-test claim.
 trained <- run(recipe(splitter = FALSE), list(X = X, y = y))
 stopifnot(identical(trained$mode, "training"), identical(trained$split$kind, "all"),
+          !"splitter" %in% names(trained),
           identical(trained$split$trainIndices, 0:(nrow(X) - 1L)),
           identical(trained$split$testIndices, 0:(nrow(X) - 1L)),
           identical(trained$evaluation, list(scope = "training", independent_test = FALSE)),
