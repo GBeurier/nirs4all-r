@@ -519,6 +519,7 @@ nirs4all_parse_execution_plan <- function(source, core_cli = NULL) {
   if (!is.null(core_cli)) {
     plan$owner <- .nirs4all_portable_owner_call("portable-pipeline-plan",
       .nirs4all_portable_request(source, NULL, plan$profile$name), core_cli)
+    .nirs4all_check_split_position(plan$splitter, plan$owner)
     plan$admission <- "owner"
   }
   plan
@@ -575,6 +576,8 @@ nirs4all_portable_parse_source <- function(source) {
         size <- nirs4all_portable_number(params$test_size, 0.25, "test_size")
         if (size <= 0 || size >= 1) stop("test_size must be between zero and one", call. = FALSE)
         splitter <- list(type = "KennardStone", params = list(test_size = size))
+        if (length(preprocessing))
+          splitter$distance_prefix_length <- length(preprocessing)
       } else if (class_name %in% .nirs4all_portable_classes$snv) {
         params <- nirs4all_portable_allowed_params(params,
           c("ddof", "with_mean", "with_std"), "SNV")
@@ -668,6 +671,12 @@ nirs4all_portable_parse_source <- function(source) {
         preprocessing[[length(preprocessing) + 1L]] <- list(
           type = "N4MSelector", params = list(method = selected$method,
             method_params = selected$params))
+      } else if (startsWith(class_name, "n4m:preprocessing.")) {
+        # Keep catalog steps opaque. Core and Methods check the role, parameters
+        # and fit inputs. The local fitted-pipeline constructor stays bounded.
+        preprocessing[[length(preprocessing) + 1L]] <- list(
+          type = "MethodsPreprocessing", method_id = substring(class_name, 5L),
+          params = params)
       } else {
         stop(sprintf("unsupported portable class: %s", class_name), call. = FALSE)
       }
@@ -944,6 +953,6 @@ nirs4all_run_portable_pipeline <- function(source, dataset, core_cli = NULL,
                                            methods_library = NULL) {
   definition <- nirs4all_load_pipeline(source)
   plan <- nirs4all_parse_execution_plan(definition)
-  .nirs4all_portable_run_owner(source, dataset, core_cli, methods_library,
-                               plan$profile$name)
+  .nirs4all_portable_run_owner(definition, dataset, core_cli, methods_library,
+                               plan$profile$name, plan$splitter)
 }

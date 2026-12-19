@@ -262,12 +262,25 @@
   result
 }
 
+# Earlier Core versions accepted this syntax but always split on raw spectra.
+.nirs4all_check_split_position <- function(splitter, owner) {
+  count <- splitter$distance_prefix_length
+  if (!is.null(count) && !identical(count, owner$splitter$distance_prefix_length))
+    stop("Core must support the declared preprocessing order before Kennard-Stone",
+         call. = FALSE)
+}
+
 .nirs4all_portable_run_owner <- function(source, dataset, core_cli, methods_library,
-                                         profile = .nirs4all_portable_owner_profile) {
+                                         profile, splitter) {
   classification <- profile %in% .nirs4all_portable_classification_profiles
   marshalled <- .nirs4all_portable_owner_dataset(dataset, classification)
   if (is.null(core_cli)) core_cli <- marshalled$core_cli
-  request <- .nirs4all_portable_request(source, marshalled$payload, profile)
+  request <- .nirs4all_portable_request(source, NULL, profile)
+  if (!is.null(splitter$distance_prefix_length)) {
+    owner <- .nirs4all_portable_owner_call("portable-pipeline-plan", request, core_cli)
+    .nirs4all_check_split_position(splitter, owner)
+  }
+  request$dataset <- marshalled$payload
   .nirs4all_portable_project(.nirs4all_portable_owner_call(
     "portable-pipeline-run", request, core_cli, methods_library),
     profile, marshalled$class_values)

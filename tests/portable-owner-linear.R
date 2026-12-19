@@ -101,6 +101,27 @@ stopifnot(identical(snv$params$with_std, FALSE), identical(snv$params$ddof, 1L),
 default <- run(recipe(snv = list(), flags = list()), list(X = X, y = y))
 stopifnot(max(abs(default$variants[[2L]]$predictions - result$variants[[2L]]$predictions)) > 1e-6)
 
+# Move KS between SNV and SG. The SNV here centers each row without scaling.
+middle <- recipe()
+middle$pipeline <- middle$pipeline[c(2L, 1L, 3L, 4L)]
+admission <- nirs4all_parse_execution_plan(middle, core_cli = cli)
+stopifnot(identical(admission$owner$splitter$distance_prefix_length, 1L))
+centered <- n4m::kennard_stone_split(X - rowMeans(X), test_size = 0.3, zero_based = TRUE)
+after <- run(middle, list(X = X, y = y))
+stopifnot(!setequal(centered$test, split$test),
+          identical(after$split$trainIndices, as.integer(centered$train)),
+          identical(after$split$testIndices, as.integer(centered$test)))
+
+# An opaque catalog preprocessing step is handled by the owner at both stages.
+scaled <- middle
+scaled$pipeline[[1L]] <- list(class = "n4m:preprocessing.scaling.standard_scale")
+standard <- n4m::kennard_stone_split(scale(X), test_size = 0.3, zero_based = TRUE)
+standardized <- run(scaled, list(X = X, y = y))
+stopifnot(identical(standardized$split$trainIndices, as.integer(standard$train)),
+          identical(standardized$split$testIndices, as.integer(standard$test)))
+scaled$pipeline[[1L]]$class <- "n4m:preprocessing.unknown"
+refused(run(scaled, list(X = X, y = y)), "preprocessing.unknown")
+
 # 3. No splitter: training mode, all rows, no OOF or independent-test claim.
 trained <- run(recipe(splitter = FALSE), list(X = X, y = y))
 stopifnot(identical(trained$mode, "training"), identical(trained$split$kind, "all"),

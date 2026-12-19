@@ -356,6 +356,15 @@ stopifnot(inherits(error, "nirs4all_portable_owner_refusal"),
           file.exists(file.path(capture, "args")))
 reset(); write_response()
 
+# Older no-fit replies omit the splitter position. Never send data for that run.
+after <- linear
+after$pipeline <- after$pipeline[c(1L, 3L, 2L, 4L)]
+error <- failure(nirs4all_run_portable_pipeline(after, list(X = X, y = y),
+  core_cli = stub, methods_library = library_file))
+stopifnot(inherits(error, "error"), grepl("preprocessing order", conditionMessage(error)),
+          !"dataset" %in% names(request()))
+reset()
+
 # 8. Owner failure and unavailability are errors: no local rerun, no reroute.
 write(9L, file.path(capture, "exit"))
 error <- failure(nirs4all_run_portable_pipeline(linear, list(X = X, y = y),

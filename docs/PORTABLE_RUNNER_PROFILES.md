@@ -36,10 +36,21 @@ sends the original unchanged, and an edited visible field (`name`, `description`
 changed SNV `with_std` or PLS `scale_x` reach the owner while unrelated root
 controls remain. An edited `pipeline` is the visible, comment-free step list.
 Only an R-list source, which cannot express `{}`, has an empty unnamed
-`params`/`method_params` adapted to an empty mapping. Splitting
-(Kennard-Stone on raw X, Methods order), preprocessing fitted on the training
-rows only, variant generation, RMSE scoring and first-tie selection are owner
-work. R keeps its source-level refusals (Kennard-Stone `test_size` only, so
+`params`/`method_params` adapted to an empty mapping.
+
+Kennard-Stone uses the spectra at its declared position. Put it first for
+raw distances. In `SNV → KS → Savitzky-Golay → PLS`, only SNV affects
+the split. Both transforms remain in the fitted model. The calibration
+spectra determine distances. Any temporary scaling statistics are discarded
+before training and all model preprocessing is fitted on training rows only.
+For a nonempty prefix R checks the no-fit owner's
+`splitter.distance_prefix_length` before sending data. Older Core versions
+that always used raw distances fail this check. Exact
+`n4m:preprocessing.*` steps are transported to Core for validation and
+execution, including `n4m:preprocessing.scaling.standard_scale`. This does
+not extend the local fitted R pipeline constructor.
+
+Core delegates variant generation, RMSE scoring and first-tie selection to DAG-ML. R keeps its source-level refusals (Kennard-Stone `test_size` only, so
 `n_train` is refused; Savitzky–Golay `delta = 1` only; accepted SNV `ddof`,
 `with_mean`, `with_std` and PLS `algo`, `center_*`, `scale_*`) and projects the
 owner result into the existing fields (`name`, `rows`, `cols`, `split` with
